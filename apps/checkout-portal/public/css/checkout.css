@@ -1720,11 +1720,14 @@
       border-radius: 9999px;
       font-size: 12px;
       font-weight: 600;
+      box-sizing: border-box;
+      max-width: calc(100vw - 32px);
       opacity: 0;
       pointer-events: none;
       transition: all 0.25s ease-out;
       z-index: 1000;
-      white-space: nowrap;
+      white-space: normal;
+      overflow-wrap: anywhere;
       box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
     }
 
@@ -3138,4 +3141,134 @@
         max-width: 170px !important;
         max-height: 170px !important;
       }
+    }
+
+    :root {
+      --ypg-blue: #102548;
+      --ypg-blue-dark: #0b1c36;
+      --ypg-navy: #0b1c36;
+      --ypg-header-gradient: linear-gradient(135deg, #102548 0%, #17365f 100%);
+      --ypg-bg: #f3f6fb;
+      --ypg-border: #dce4ef;
+      --ypg-border-light: #edf1f7;
+      --ypg-offer-bg: #fff4ec;
+      --ypg-offer-border: #f7d2bb;
+    }
+
+    body {
+      background-color: #f1f4f9;
+    }
+
+    @media (min-width: 768px) {
+      body:not(.is-embedded) {
+        background: #f1f4f9;
+      }
+
+      body:not(.is-embedded) .ypg-wrapper {
+        width: min(1060px, 96vw) !important;
+        max-width: 1100px !important;
+        height: min(700px, 92vh) !important;
+        min-height: 0 !important;
+        max-height: 92vh !important;
+        border: 1px solid #dfe6f0 !important;
+        border-radius: 22px !important;
+        box-shadow: 0 28px 80px rgba(16, 37, 72, .18) !important;
+      }
+
+      body.is-embedded .ypg-wrapper {
+        width: 100% !important;
+        max-width: 100% !important;
+        height: 100% !important;
+        min-height: 100% !important;
+        max-height: 100% !important;
+        border-radius: 0 !important;
+      }
+
+      .ypg-pc-sidebar {
+        width: 286px;
+        min-width: 286px;
+        max-width: 286px;
+        background: #102548;
+        padding: 26px 21px;
+      }
+
+      .ypg-pc-sidebar::after {
+        content: "";
+        position: absolute;
+        right: -112px;
+        bottom: 62px;
+        width: 250px;
+        height: 250px;
+        border: 1px solid rgba(255,255,255,.12);
+        border-radius: 50%;
+        pointer-events: none;
+      }
+
+      .ypg-pc-brand-header,
+      .ypg-pc-social-proof,
+      .ypg-pc-price-card,
+      .ypg-pc-row-btn,
+      .ypg-pc-bags-wrap {
+        position: relative;
+        z-index: 1;
+      }
+
+      .ypg-pc-price-card {
+        background: #fff2e9;
+        box-shadow: none;
+      }
+
+      .ypg-pc-price-val { color: #102548; }
+      .ypg-pc-bags-wrap { opacity: .62; filter: saturate(.65); }
+      .ypg-pc-workspace { background: #f8f9fc; }
+      .ypg-pc-topbar { min-height: 58px; padding: 0 24px; background: #fff; }
+      .ypg-pc-topbar-title { color: #102548; font-size: 15px; }
+      .ypg-pc-columns {
+        display: grid !important;
+        grid-template-columns: minmax(0, 1fr) !important;
+        grid-template-rows: auto minmax(0, 1fr) !important;
+        align-items: stretch !important;
+        gap: 0 !important;
+      }
+
+      .ypg-pc-methods-list {
+        width: auto !important;
+        min-width: 0 !important;
+        height: auto !important;
+        max-height: none !important;
+        flex-direction: row !important;
+        gap: 10px !important;
+        padding: 14px 20px !important;
+        border-right: 0 !important;
+        border-bottom: 1px solid #e6ebf2 !important;
+        background: #fff !important;
+        overflow-x: auto !important;
+        overflow-y: hidden !important;
+      }
+
+      .ypg-pc-method-card {
+        flex: 0 0 174px !important;
+        min-height: 104px !important;
+        border-radius: 11px !important;
+      }
+
+      .ypg-pc-method-card.is-active {
+        border-color: #f47735 !important;
+        background: #fff7f1 !important;
+        box-shadow: inset 3px 0 #f47735 !important;
+      }
+
+      .ypg-pc-active-view {
+        width: 100% !important;
+        min-height: 0 !important;
+        padding: 20px 24px 24px !important;
+        background: #f8f9fc !important;
+      }
+
+      .ypg-page-title { color: #102548; letter-spacing: -.035em; }
+      .ypg-qr-card-container { border-color: #e2e8f0; border-radius: 14px; box-shadow: 0 10px 26px rgba(16,37,72,.06); }
+      .ypg-method-tab.active,
+      .ypg-btn-upi-mobile-intent,
+      #manualUtrSubmit { background: #f47735 !important; border-color: #f47735 !important; }
+      .ypg-method-tab.active { color: #fff !important; }
     }

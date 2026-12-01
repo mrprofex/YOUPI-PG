@@ -86,14 +86,14 @@ export function isAdminRequest(req) {
  * guessed payment id cannot be used to read internal status, verification internals,
  * merchant metadata or the return URL.
  */
-export function isPaymentOwner(req, session, ctx) {
+export async function isPaymentOwner(req, session, ctx) {
   if (isAdminRequest(req)) return true;
   if (hasBearer(req, getObserverToken())) return true;
 
   const presented = req.headers['x-merchant-key'];
   if (!presented || typeof presented !== 'string' || !presented.trim()) return false;
 
-  const merchant = ctx.merchantRepo?.findById ? ctx.merchantRepo.findById(session.merchantId) : null;
+  const merchant = ctx.merchantRepo?.findById ? await ctx.merchantRepo.findById(session.merchantId) : null;
   if (!merchant) return false;
   if (typeof ctx.merchantRepo?.verifyApiKey === 'function') {
     return ctx.merchantRepo.verifyApiKey(merchant, presented.trim());

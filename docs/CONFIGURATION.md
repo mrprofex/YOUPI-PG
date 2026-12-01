@@ -6,6 +6,9 @@
 | :--- | :--- | :--- |
 | `NODE_ENV` | `development` | Runtime environment (`development` or `production`) |
 | `CONTROL_CENTER_PORT` | `8090` | Host port for the Local Process Supervisor |
+| `YOUPI_BIND_HOST` | `127.0.0.1` | Local service bind address; `npm run dev` forces loopback regardless of `.env` |
+| `YOUPI_OBSERVER_CHANNEL` | `DISABLED` in local dev | `npm run dev` skips Gmail and SMS observers; Android is not started by that launcher |
+| `YOUPI_DISABLE_CLOUDFLARE_TUNNEL` | `true` in local dev | The local launcher disables the Payment API's admin tunnel-start route |
 | `PAYMENT_API_PORT` | `6100` | Host port for the central Payment Core REST API |
 | `CHECKOUT_PORTAL_PORT` | `7000` | Host port for the customer-facing Checkout page |
 | `MERCHANT_ADMIN_PORT` | `6001` | Host port for the Merchant Admin Dashboard |
@@ -30,16 +33,16 @@
 | `ANDROID_HEARTBEAT_TIMEOUT_MS` | `180000` | Inactivity window before Android device is marked DISCONNECTED |
 | `CHECKOUT_FRAME_ANCESTORS` | unset (any origin in development, `'self'` in production) | Merchant origins (comma or space separated, e.g. `https://shop.example.com`) allowed to embed `/checkout/:id`. The `youpi.js` modal is an iframe, so a store on a different origin than the checkout portal must be listed here or the browser blocks the modal. When unset, any site may frame the checkout page in development, while a production deployment (either `NODE_ENV=production` or `YOUPI_MODE=production`) fences the page to its own origin. Only bare `http(s)` origins are accepted — a path, query, embedded credential or wildcard is ignored, so the value cannot widen the CSP or inject another directive |
 | `YOUPI_ALLOW_PRIVATE_WEBHOOKS` | unset | Set to `true` to permit merchant webhook URLs on loopback/private networks. Required for self-hosted LAN targets; blocked by default as an SSRF guard |
-| `DEFAULT_APP_NAME` | `YOUPI PG` | Gateway application name displayed in checkout, merchant admin, and transaction notifications |
-| `DEFAULT_PRIMARY_COLOR` | `#2563eb` | Default primary brand color (hex) across customer checkout pages |
-| `DEFAULT_SUPPORT_EMAIL` | `support@youpi.local` | Default support email rendered on customer help modal and receipts |
-| `DEFAULT_SUPPORT_PHONE` | `9876543210` | Default customer helpline phone number |
+| `DEFAULT_APP_NAME` | `UPI Flow` | Gateway application name displayed in checkout, merchant admin, and transaction notifications |
+| `DEFAULT_PRIMARY_COLOR` | `#f47735` | Default primary brand color (hex) across customer checkout pages |
+| `DEFAULT_SUPPORT_EMAIL` | `support@upiflow.local` | Local-only support placeholder rendered on customer help modal and receipts |
+| `DEFAULT_SUPPORT_PHONE` | unset | Optional customer helpline phone number |
 | `DEFAULT_LOGO_URL` | unset (monogram) | Default brand logo image URL for customer checkout portal |
-| `DEFAULT_TRUST_BADGE_TEXT` | unset | Custom trust badge label (e.g. `${DEFAULT_APP_NAME} Verified Business`) |
-| `DEFAULT_FOOTER_GUARANTEE` | unset | Custom customer protection guarantee text in checkout footer |
+| `DEFAULT_TRUST_BADGE_TEXT` | unset | Optional checkout label (avoid implying certification or settlement) |
+| `DEFAULT_FOOTER_GUARANTEE` | unset | Optional checkout note; the default clarifies payment status is not settlement proof |
 | `DEFAULT_HIDE_POWERED_BY` | `false` | When `true`, completely hides gateway branding from checkout page |
 | `WHATSAPP_SENDER_NAME` | unset | Custom sender label prepended to WhatsApp login OTP messages |
-| `DEFAULT_MERCHANT_NAME` | `YOUPI Demo Store` | Initial merchant business name seeded on first database boot |
+| `DEFAULT_MERCHANT_NAME` | `UPI Flow Demo Store` | Initial merchant business name seeded on first database boot |
 | `DEFAULT_MERCHANT_SLUG` | `demo-store` | Initial merchant slug seeded on first database boot |
 
 ---
@@ -64,22 +67,26 @@ prove which merchant it is. There are three accepted credentials:
 
 | Credential | Header | Grants |
 | :--- | :--- | :--- |
-| Merchant webhook secret | `X-Merchant-Key: <merchant webhook secret>` | Full merchant-private view of that merchant's own sessions: `metadata`, `internalStatus`, `verificationLevel` / `verificationSources` / `verificationTag`, `returnUrl`, and customer contact details |
-| Admin bearer token | `Authorization: Bearer <ADMIN_API_TOKEN>` | Full access to every merchant's data (operator tooling) |
-| Observer bearer token | `Authorization: Bearer <OBSERVER_API_TOKEN>` | Full access to every merchant's data (local observer processes) |
+| Merchant API key | `X-Merchant-Key: <merchant API key>` | Create payments for the merchant and read its merchant-private payment view |
+| Admin bearer token | `Authorization: Bearer <ADMIN_API_TOKEN>` | Operator access to administrative routes and merchant data |
+| Observer bearer token | `Authorization: Bearer <OBSERVER_API_TOKEN>` | Access to the observer routes that accept this credential |
+
+The merchant API key and webhook HMAC secret are separate credentials. The webhook
+secret verifies signed webhook bodies; it is not the merchant API key.
 
 Affected routes: `GET /api/v1/payments/:id`, `GET /api/v1/payments/:id/cod`,
 `GET /api/v1/orders/:orderId/cod` and `GET /api/v1/checkout/:id/state`.
 
 ### On `POST /api/v1/payments`
 
-`X-Merchant-Key` is **optional** here, and the request is refused with
-`401 MISSING_MERCHANT_KEY` only when it names a merchant other than the gateway's
-default one. The public one-script integration (the browser SDK) cannot carry a
-merchant secret — a secret in browser JavaScript is public — so the default-merchant
-path has to stay open. Use `X-Merchant-Key` (or `X-Order-Token`) whenever a request
-targets a specific tenant, and reuse an `orderId` only with the same amount: a
-mismatch is rejected with `409 ORDER_AMOUNT_MISMATCH`.
+`X-Merchant-Id` and a valid `X-Merchant-Key` are required for merchant payment creation.
+An authenticated admin may also create a payment. The route does not provide an
+unauthenticated default-merchant creation path. Browser code cannot safely carry a
+merchant secret, so create the payment on the website backend and give the browser
+only the returned checkout URL. See [`WEBSITE_INTEGRATION.md`](./WEBSITE_INTEGRATION.md).
+
+Reusing an order ID with a different amount/currency is rejected with
+`409 ORDER_AMOUNT_MISMATCH`. Order/session uniqueness is scoped to the merchant.
 
 `autoActivate: true` is restricted to admin-authenticated requests or to
 `NODE_ENV=test`; elsewhere it is refused with `403 AUTOACTIVATE_FORBIDDEN`.
@@ -88,14 +95,14 @@ mismatch is rejected with `409 ORDER_AMOUNT_MISMATCH`.
 currency, method and order id only. Customer name, email and phone number are never
 disclosed to an anonymous caller that merely holds a payment id.
 
-The official SDK sends `X-Merchant-Key` automatically when the merchant secret is
-configured, so existing integrations receive the full view with no code change:
+The server SDK sends `X-Merchant-Key` automatically when `apiKey` is configured:
 
 ```javascript
 const client = new YoupiPaymentClient({
   apiUrl: 'https://pay-api.example.com',
   merchantId: '00000000-0000-0000-0000-000000000001',
-  webhookSecret: 'your-merchant-webhook-secret'   // enables the merchant-scoped view
+  apiKey: 'your-merchant-api-key',
+  webhookSecret: 'your-separate-webhook-secret'
 });
 ```
 

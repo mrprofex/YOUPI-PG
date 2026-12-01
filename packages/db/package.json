@@ -5,10 +5,12 @@
   "type": "module",
   "main": "./src/index.js",
   "scripts": {
-    "test": "node --test src/__tests__/**/*.test.js"
+    "test": "node --test src/__tests__/*.test.js",
+    "migrate:postgres": "node src/migrate-postgres.js"
   },
   "dependencies": {
-    "@youpi/common": "*"
+    "@youpi/common": "*",
+    "pg": "^8.16.3"
   },
   "devDependencies": {
     "@youpi/core": "*"

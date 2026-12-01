@@ -3,17 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Payment Successful · YOUPI Store</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Outfit:wght@600;700;800;900&display=swap" rel="stylesheet" />
+  <title>UPI Flow · Payment Status Preview</title>
   <style>
     :root {
       --bg: #0b1120;
       --card-bg: #111c34;
       --border: #1e293b;
-      --primary: #2563eb;
-      --primary-hover: #1d4ed8;
+      --primary: #f27b35;
+      --primary-hover: #db5e20;
       --success: #10b981;
       --success-glow: rgba(16, 185, 129, 0.2);
       --text: #f8fafc;
@@ -36,7 +33,7 @@
       font-size: 1.25rem;
       font-weight: 800;
       font-family: 'Outfit', sans-serif;
-      color: #38bdf8;
+      color: #f27b35;
       text-decoration: none;
       display: flex;
       align-items: center;
@@ -149,19 +146,19 @@
 
 <header>
   <a href="/" class="brand">
-    <span>⚡ YOUPI Store</span>
+    <span>⚡ UPI Flow</span>
   </a>
-  <span style="font-size: 0.82rem; color: #64748b; font-weight: 600;">Reference Implementation Demo</span>
+  <span style="font-size: 0.82rem; color: #64748b; font-weight: 600;">Local demo · status preview</span>
 </header>
 
 <main>
   <div class="result-card">
     <div class="status-icon-wrap">✓</div>
-    <h1 class="result-title">Payment Successful!</h1>
-    <p class="result-subtitle">Your transaction has been processed and automatically verified by YOUPI PG banking observers.</p>
+    <h1 class="result-title">Payment status preview</h1>
+    <p class="result-subtitle">This page displays sample or return-URL values only. It does not verify payment or prove settlement.</p>
 
     <div class="verified-badge">
-      <span>●</span> VERIFIED BY YOUPI PG
+      <span>●</span> DEMO PREVIEW · NOT PAYMENT PROOF
     </div>
 
     <div class="details-table">
@@ -170,7 +167,7 @@
         <span class="detail-val" id="valOrderId">{{ORDER_ID}}</span>
       </div>
       <div class="detail-row">
-        <span class="detail-label">Amount Received</span>
+        <span class="detail-label">Requested Amount</span>
         <span class="detail-val amount-highlight" id="valAmount">₹{{AMOUNT}}</span>
       </div>
       <div class="detail-row">
@@ -187,7 +184,7 @@
       </div>
       <div class="detail-row">
         <span class="detail-label">Status</span>
-        <span class="detail-val" style="color: #34d399;">SUCCESS (SETTLED)</span>
+        <span class="detail-val" style="color: #fbbf24;">PREVIEW ONLY · NOT RECONCILED</span>
       </div>
     </div>
 

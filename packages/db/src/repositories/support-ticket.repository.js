@@ -9,7 +9,45 @@ export class SupportTicketRepository {
     this.db = db;
   }
 
-  createTicket(data) {
+  createTicket(...args) {
+    return this.db.isPostgres
+      ? this._createTicketPostgres(...args)
+      : this._createTicketSqlite(...args);
+  }
+
+  async _createTicketPostgres(data) {
+    const id = data.id || crypto.randomUUID();
+    const now = new Date().toISOString();
+
+    const sql = `
+      INSERT INTO support_tickets (id, merchant_id, customer_id, payment_id, subject, status, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `;
+
+    await this.db.executeAsync(sql, [
+      id,
+      data.merchantId,
+      data.customerId,
+      data.paymentId || null,
+      data.subject.trim(),
+      data.status || TicketStatus.OPEN,
+      now,
+      now
+    ]);
+
+    if (data.initialMessage) {
+      await this.addMessage({
+        ticketId: id,
+        senderType: data.initialMessage.senderType || SenderType.CUSTOMER,
+        senderId: data.initialMessage.senderId || data.customerId,
+        message: data.initialMessage.message
+      });
+    }
+
+    return await this.findTicketById(id);
+  }
+
+  _createTicketSqlite(data) {
     const id = data.id || crypto.randomUUID();
     const now = new Date().toISOString();
 
@@ -41,13 +79,39 @@ export class SupportTicketRepository {
     return this.findTicketById(id);
   }
 
-  findTicketById(id) {
+  findTicketById(...args) {
+    return this.db.isPostgres
+      ? this._findTicketByIdPostgres(...args)
+      : this._findTicketByIdSqlite(...args);
+  }
+
+  async _findTicketByIdPostgres(id) {
+    const row = await this.db.queryOneAsync('SELECT * FROM support_tickets WHERE id = ?', [id]);
+    if (!row) return null;
+    return this.mapTicketRow(row);
+  }
+
+  _findTicketByIdSqlite(id) {
     const row = this.db.queryOne('SELECT * FROM support_tickets WHERE id = ?', [id]);
     if (!row) return null;
     return this.mapTicketRow(row);
   }
 
-  findTicketsByCustomer(customerId) {
+  findTicketsByCustomer(...args) {
+    return this.db.isPostgres
+      ? this._findTicketsByCustomerPostgres(...args)
+      : this._findTicketsByCustomerSqlite(...args);
+  }
+
+  async _findTicketsByCustomerPostgres(customerId) {
+    const rows = await this.db.queryAsync(
+      'SELECT * FROM support_tickets WHERE customer_id = ? ORDER BY updated_at DESC',
+      [customerId]
+    );
+    return rows.map(r => this.mapTicketRow(r));
+  }
+
+  _findTicketsByCustomerSqlite(customerId) {
     const rows = this.db.query(
       'SELECT * FROM support_tickets WHERE customer_id = ? ORDER BY updated_at DESC',
       [customerId]
@@ -55,7 +119,21 @@ export class SupportTicketRepository {
     return rows.map(r => this.mapTicketRow(r));
   }
 
-  findTicketsByMerchant(merchantId) {
+  findTicketsByMerchant(...args) {
+    return this.db.isPostgres
+      ? this._findTicketsByMerchantPostgres(...args)
+      : this._findTicketsByMerchantSqlite(...args);
+  }
+
+  async _findTicketsByMerchantPostgres(merchantId) {
+    const rows = await this.db.queryAsync(
+      'SELECT * FROM support_tickets WHERE merchant_id = ? ORDER BY updated_at DESC',
+      [merchantId]
+    );
+    return rows.map(r => this.mapTicketRow(r));
+  }
+
+  _findTicketsByMerchantSqlite(merchantId) {
     const rows = this.db.query(
       'SELECT * FROM support_tickets WHERE merchant_id = ? ORDER BY updated_at DESC',
       [merchantId]
@@ -63,7 +141,22 @@ export class SupportTicketRepository {
     return rows.map(r => this.mapTicketRow(r));
   }
 
-  updateTicketStatus(ticketId, status) {
+  updateTicketStatus(...args) {
+    return this.db.isPostgres
+      ? this._updateTicketStatusPostgres(...args)
+      : this._updateTicketStatusSqlite(...args);
+  }
+
+  async _updateTicketStatusPostgres(ticketId, status) {
+    const now = new Date().toISOString();
+    await this.db.executeAsync(
+      'UPDATE support_tickets SET status = ?, updated_at = ? WHERE id = ?',
+      [status, now, ticketId]
+    );
+    return await this.findTicketById(ticketId);
+  }
+
+  _updateTicketStatusSqlite(ticketId, status) {
     const now = new Date().toISOString();
     this.db.execute(
       'UPDATE support_tickets SET status = ?, updated_at = ? WHERE id = ?',
@@ -72,7 +165,40 @@ export class SupportTicketRepository {
     return this.findTicketById(ticketId);
   }
 
-  addMessage(data) {
+  addMessage(...args) {
+    return this.db.isPostgres
+      ? this._addMessagePostgres(...args)
+      : this._addMessageSqlite(...args);
+  }
+
+  async _addMessagePostgres(data) {
+    const id = data.id || crypto.randomUUID();
+    const now = new Date().toISOString();
+    const attachments = typeof data.attachments === 'object' ? JSON.stringify(data.attachments) : (data.attachments || '[]');
+
+    await this.db.executeAsync(`
+      INSERT INTO ticket_messages (id, ticket_id, sender_type, sender_id, message, attachments, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `, [
+      id,
+      data.ticketId,
+      data.senderType,
+      data.senderId,
+      data.message.trim(),
+      attachments,
+      now
+    ]);
+
+    // Update ticket updated_at
+    await this.db.executeAsync(
+      'UPDATE support_tickets SET updated_at = ? WHERE id = ?',
+      [now, data.ticketId]
+    );
+
+    return await this.findMessageById(id);
+  }
+
+  _addMessageSqlite(data) {
     const id = data.id || crypto.randomUUID();
     const now = new Date().toISOString();
     const attachments = typeof data.attachments === 'object' ? JSON.stringify(data.attachments) : (data.attachments || '[]');
@@ -99,13 +225,39 @@ export class SupportTicketRepository {
     return this.findMessageById(id);
   }
 
-  findMessageById(id) {
+  findMessageById(...args) {
+    return this.db.isPostgres
+      ? this._findMessageByIdPostgres(...args)
+      : this._findMessageByIdSqlite(...args);
+  }
+
+  async _findMessageByIdPostgres(id) {
+    const row = await this.db.queryOneAsync('SELECT * FROM ticket_messages WHERE id = ?', [id]);
+    if (!row) return null;
+    return this.mapMessageRow(row);
+  }
+
+  _findMessageByIdSqlite(id) {
     const row = this.db.queryOne('SELECT * FROM ticket_messages WHERE id = ?', [id]);
     if (!row) return null;
     return this.mapMessageRow(row);
   }
 
-  findMessagesByTicket(ticketId) {
+  findMessagesByTicket(...args) {
+    return this.db.isPostgres
+      ? this._findMessagesByTicketPostgres(...args)
+      : this._findMessagesByTicketSqlite(...args);
+  }
+
+  async _findMessagesByTicketPostgres(ticketId) {
+    const rows = await this.db.queryAsync(
+      'SELECT * FROM ticket_messages WHERE ticket_id = ? ORDER BY created_at ASC',
+      [ticketId]
+    );
+    return rows.map(r => this.mapMessageRow(r));
+  }
+
+  _findMessagesByTicketSqlite(ticketId) {
     const rows = this.db.query(
       'SELECT * FROM ticket_messages WHERE ticket_id = ? ORDER BY created_at ASC',
       [ticketId]

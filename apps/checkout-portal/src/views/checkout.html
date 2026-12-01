@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>{{MERCHANT_NAME}} · {{APP_NAME}} Checkout</title>
-  <link rel="stylesheet" href="/css/checkout.css">
+  <link rel="stylesheet" href="/css/checkout.css?v=upi-flow-redesign">
 </head>
 
 <body>
@@ -1588,7 +1588,7 @@
     function applyDynamicTheme(branding) {
       if (!branding) return;
       lastBranding = branding;
-      let primary = branding.primaryColor || '#0b63e5';
+      let primary = branding.primaryColor || '#f47735';
       if (isHighContrast()) primary = darkenToContrast(primary, 7);
       const darkPrimary = adjustHexColor(primary, -25);
       const root = document.documentElement;
@@ -1659,7 +1659,7 @@
       if (manualUtrButton && data.method === 'MANUAL_UPI') manualUtrButton.style.display = 'none';
       if (methodSelector && data.method === 'MANUAL_UPI') methodSelector.style.display = 'none';
       const b = data.branding || {};
-      const appName = b.appName || 'YouPI PG';
+      const appName = b.appName || 'UPI Flow';
       const merchantName = data.merchantName || 'Merchant Checkout';
 
       // 1. Dynamic Title
@@ -1685,7 +1685,7 @@
         } else {
           trustBadgeEl.style.display = 'inline-flex';
           if (trustBadgeTextEl) {
-            trustBadgeTextEl.textContent = b.trustBadgeText || `${appName} Verified Business`;
+            trustBadgeTextEl.textContent = b.trustBadgeText || 'Development mode';
           }
         }
       }
@@ -1699,7 +1699,7 @@
         } else {
           subbannerEl.style.display = 'flex';
           if (subbannerTextEl) {
-            subbannerTextEl.textContent = b.subbannerText || b.sidebarNotice || `Verified & Protected by ${appName}`;
+            subbannerTextEl.textContent = b.subbannerText || b.sidebarNotice || 'Payment status is informational; verify settlement independently.';
           }
         }
       }
@@ -1744,7 +1744,7 @@
         } else {
           pcTrust.style.display = 'inline-flex';
           if (pcTrustText) {
-            pcTrustText.textContent = b.trustBadgeText || `${appName} Trusted Business`;
+            pcTrustText.textContent = b.trustBadgeText || 'Development mode';
           }
         }
       }
@@ -1758,7 +1758,7 @@
         } else {
           pcSocialWrap.style.display = 'flex';
           if (pcSocialProof) {
-            pcSocialProof.textContent = b.subbannerText || b.sidebarNotice || `500+ orders last month from ${data.merchantName || 'Merchant'}`;
+            pcSocialProof.textContent = b.subbannerText || b.sidebarNotice || 'Payment status is informational; verify settlement independently.';
           }
         }
       }
@@ -1902,16 +1902,16 @@
         if (splashDefaultShield) splashDefaultShield.style.display = 'none';
       }
       if (splashSecuredText) {
-        splashSecuredText.textContent = b.hidePoweredBy ? (b.appName || '256-Bit Bank Encryption') : (b.appName || 'YouPI PG');
+        splashSecuredText.textContent = b.hidePoweredBy ? '' : (b.appName || 'UPI Flow');
       }
 
       // 12. Legal Disclaimer Strip
       const legalDisclaimerEl = document.getElementById('footerLegalDisclaimer');
       if (legalDisclaimerEl) {
         if (b.hidePoweredBy) {
-          legalDisclaimerEl.innerHTML = `Secured by 256-Bit Bank Encryption &bull; <span style="text-decoration:underline; cursor:pointer;" onclick="openHelpModal()">Privacy &amp; Terms</span>`;
+          legalDisclaimerEl.innerHTML = `Payment status is informational and is not proof of settlement. &bull; <span style="text-decoration:underline; cursor:pointer;" onclick="openHelpModal()">Privacy &amp; Terms</span>`;
         } else {
-          legalDisclaimerEl.innerHTML = `Secured by ${escapeHtml(appName)} &amp; 256-Bit Bank Encryption &bull; <span style="text-decoration:underline; cursor:pointer;" onclick="openHelpModal()">Privacy Notice</span>`;
+          legalDisclaimerEl.innerHTML = `Payment status is informational and is not proof of settlement. &bull; <span style="text-decoration:underline; cursor:pointer;" onclick="openHelpModal()">Privacy Notice</span>`;
         }
       }
 
@@ -2097,7 +2097,7 @@
             if (codApiBox) codApiBox.style.display = 'none';
           } else {
             if (titleEl) titleEl.textContent = 'Payment Successful!';
-            const activeAppName = state?.branding?.appName || '{{APP_NAME}}' || 'YouPI PG';
+            const activeAppName = state?.branding?.appName || '{{APP_NAME}}' || 'UPI Flow';
             if (descEl) descEl.textContent = `Your payment was automatically verified by ${activeAppName} banking observers.`;
             if (codApiBox) codApiBox.style.display = 'none';
           }

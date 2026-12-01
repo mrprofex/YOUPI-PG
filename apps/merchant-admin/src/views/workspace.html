@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Merchant workspace - UPI Flow</title>
+  <style>
+    :root { font-family:"Segoe UI",system-ui,sans-serif;color:#142440;background:#f4f6fa;font-synthesis:none;--navy:#102548;--orange:#f47735;--line:#dce3ed;--muted:#62728a; }
+    * { box-sizing:border-box; } body { margin:0;min-height:100vh; } button,input,select { font:inherit; }
+    .topbar { height:68px;display:flex;align-items:center;justify-content:space-between;padding:0 25px;background:#fff;border-bottom:1px solid var(--line); }
+    .brand { color:var(--navy);font-size:1.28rem;font-weight:850;letter-spacing:-.05em;text-decoration:none; }.brand span{color:var(--orange);}
+    .top-actions { display:flex;align-items:center;gap:14px;color:var(--muted);font-size:.92rem; }.top-actions button,.top-actions a { border:0;background:none;color:var(--navy);font-weight:700;text-decoration:none;cursor:pointer; }
+    .layout { display:grid;grid-template-columns:235px 1fr;min-height:calc(100vh - 68px); }
+    aside { padding:24px 14px;background:var(--navy);color:#e8eef8; }
+    .side-label { margin:6px 12px 12px;color:#91a7c7;font-size:.72rem;font-weight:800;letter-spacing:.11em;text-transform:uppercase; }
+    .nav { display:grid;gap:5px; }.nav button { width:100%;padding:11px 12px;border:0;border-radius:7px;background:transparent;color:#d4deed;text-align:left;cursor:pointer;font-weight:600; }
+    .nav button:hover,.nav button[aria-current="page"] { color:#fff;background:#ffffff17; }.nav button[aria-current="page"]::before { content:"";display:inline-block;width:3px;height:16px;margin-right:10px;vertical-align:-3px;border-radius:3px;background:var(--orange); }
+    .side-foot { margin:28px 12px 0;padding-top:18px;border-top:1px solid #ffffff20;color:#a8b8cf;font-size:.82rem;line-height:1.6; }
+    main { min-width:0;padding:28px clamp(16px,3vw,38px) 48px; }
+    .page-head { display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:24px; }.page-head h1{margin:0 0 6px;color:var(--navy);font-size:1.85rem;letter-spacing:-.04em;}.page-head p{margin:0;color:var(--muted);}
+    .button { display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:9px 14px;border:1px solid var(--orange);border-radius:7px;background:var(--orange);color:white;font-weight:750;cursor:pointer;text-decoration:none; }
+    .button.secondary { border-color:var(--line);background:white;color:var(--navy); }.button.danger{border-color:#bd3434;background:#bd3434;}
+    .button:disabled { opacity:.55;cursor:wait; }
+    .merchant-picker { display:flex;align-items:center;gap:10px;margin-bottom:20px; }.merchant-picker label{font-size:.85rem;color:var(--muted);font-weight:700;}
+    select,input { padding:10px 12px;border:1px solid #cbd5e1;border-radius:7px;background:white;color:#142440; }.merchant-picker select{min-width:min(420px,100%);}
+    .kpis { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:20px; }.kpi,.panel { background:white;border:1px solid var(--line);border-radius:10px; }
+    .kpi { padding:18px; }.kpi span{display:block;color:var(--muted);font-size:.86rem;font-weight:650;}.kpi strong{display:block;margin-top:8px;color:var(--navy);font-size:1.8rem;letter-spacing:-.04em;}
+    .panel { padding:20px;margin-bottom:18px; }.panel-head { display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px; }.panel h2{margin:0;color:var(--navy);font-size:1.08rem;}.panel p{color:var(--muted);line-height:1.65;}
+    .table-tools { display:flex;gap:8px;align-items:center; }.table-tools input{max-width:260px; }
+    .table-wrap { overflow:auto; } table{width:100%;border-collapse:collapse;min-width:650px;} th,td{padding:12px 10px;border-bottom:1px solid #edf0f5;text-align:left;white-space:nowrap;} th{color:#607087;background:#f8f9fb;font-size:.79rem;text-transform:uppercase;letter-spacing:.05em;} td{color:#364963;font-size:.91rem;} .status{display:inline-block;padding:4px 8px;border-radius:99px;background:#edf1f7;color:#4a5e79;font-size:.76rem;font-weight:750;}
+    .status[data-status="RECONCILED"],.status[data-status="SUCCESS"]{background:#e8f4ec;color:#23703c;}.status[data-status="OBSERVED_SUCCESS"]{background:#fff1df;color:#945017;}.status[data-status="FAILED"],.status[data-status="EXPIRED"]{background:#fceaea;color:#9e3434;}
+    .notice { padding:13px 15px;border-left:3px solid var(--orange);border-radius:5px;background:#fff7f1;color:#62452f;font-size:.9rem;line-height:1.6; }
+    .two-col { display:grid;grid-template-columns:1fr 1fr;gap:14px; }.field{margin-bottom:13px;}.field label{display:block;margin-bottom:6px;color:#40536d;font-size:.88rem;font-weight:700;}.field input{width:100%;}
+    .form-grid { display:grid;grid-template-columns:1fr 1fr;gap:0 14px; }.span-2{grid-column:1/-1;}
+    .view { display:none; }.view.active{display:block;}.empty{padding:22px;border:1px dashed #cbd5e1;border-radius:8px;color:var(--muted);text-align:center;}
+    .dialog-backdrop{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:18px;background:#09172dbb;}.dialog-backdrop[hidden]{display:none;}.dialog{width:min(100%,650px);max-height:90vh;overflow:auto;padding:24px;border-radius:12px;background:white;box-shadow:0 24px 90px #0005;}.dialog h2{margin:0 0 8px;color:var(--navy);}.secret-row{display:flex;gap:8px;align-items:center;margin:10px 0;}.secret-row code{display:block;min-width:0;flex:1;padding:10px;border-radius:6px;background:#f1f3f7;overflow-wrap:anywhere;user-select:all;}.secret-row button{flex:0 0 auto;}
+    .toast{position:fixed;right:18px;bottom:18px;z-index:20;padding:12px 16px;border-radius:7px;background:var(--navy);color:white;box-shadow:0 8px 26px #10254833;}
+    @media(max-width:900px){.layout{grid-template-columns:190px 1fr;}.kpis{grid-template-columns:1fr 1fr;}}
+    @media(max-width:650px){.topbar{height:60px;padding:0 14px;}.layout{display:block;}.layout aside{padding:10px;}.side-label,.side-foot{display:none;}.nav{grid-template-columns:repeat(4,minmax(75px,1fr));overflow:auto;}.nav button{padding:9px 8px;text-align:center;font-size:.78rem;}.nav button[aria-current="page"]::before{display:none;}main{padding:20px 14px 36px;}.page-head{flex-direction:column;}.merchant-picker{align-items:flex-start;flex-direction:column;}.merchant-picker select{width:100%;}.kpis{gap:8px;}.kpi{padding:14px;}.kpi strong{font-size:1.45rem;}.two-col,.form-grid{grid-template-columns:1fr;}.span-2{grid-column:auto;}.top-actions #userLabel{display:none;}.panel{padding:15px;}.secret-row{align-items:stretch;flex-direction:column;}}
+    .layout { grid-template-columns:252px minmax(0,1fr); }
+    .layout aside { position:sticky;top:68px;height:calc(100vh - 68px);display:flex;flex-direction:column;padding:24px 14px 18px; }
+    .side-brand { display:flex;align-items:center;gap:10px;margin:0 8px 30px;color:#fff;font-weight:800;letter-spacing:-.04em; }
+    .side-brand-mark { width:34px;height:34px;display:grid;place-items:center;border-radius:10px;background:var(--orange);color:white;font-size:1rem; }
+    .side-brand small { display:block;margin-top:1px;color:#9eb0ca;font-size:.68rem;font-weight:600;letter-spacing:.1em;text-transform:uppercase; }
+    .side-label { margin:6px 12px 12px;color:#91a7c7;font-size:.68rem;letter-spacing:.13em; }
+    .nav { gap:5px; }
+    .nav button,.nav a { width:100%;min-height:42px;padding:10px 12px;border:0;border-radius:8px;background:transparent;color:#d4deed;text-align:left;text-decoration:none;cursor:pointer;font:inherit;font-size:.9rem;font-weight:650; }
+    .nav button:hover,.nav a:hover,.nav button[aria-current="page"] { color:#fff;background:#ffffff17; }
+    .nav button[aria-current="page"]::before { content:"";display:inline-block;width:3px;height:16px;margin-right:10px;vertical-align:-3px;border-radius:3px;background:var(--orange); }
+    .nav a { display:flex;align-items:center;gap:10px; }
+    .nav-divider { height:1px;margin:14px 10px;background:#ffffff20; }
+    .side-foot { margin-top:auto;padding:16px 12px 0;border-top:1px solid #ffffff20; }
+    .page-head h1 { font-size:clamp(1.7rem,3vw,2.1rem);letter-spacing:-.05em; }
+    .kpi,.panel { border-radius:13px;box-shadow:0 8px 24px #1025480b; }
+    .kpi { padding:19px; }
+    .kpi span { font-size:.82rem;font-weight:700; }
+    .kpi strong { font-size:1.85rem;letter-spacing:-.05em; }
+    .payment-kpis { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0; }
+    .payment-kpi { min-width:0;padding:16px;border:1px solid var(--line);border-radius:11px;background:#fff; }
+    .payment-kpi span { display:block;color:var(--muted);font-size:.78rem;font-weight:700; }
+    .payment-kpi strong { display:block;margin-top:7px;color:var(--navy);font-size:1.45rem;font-variant-numeric:tabular-nums; }
+    .status[data-status="RECONCILED"] { background:#e8f4ec;color:#23703c; }
+    .status[data-status="SUCCESS"],.status[data-status="OBSERVED_SUCCESS"] { background:#fff1df;color:#945017; }
+    @media(max-width:900px) { .layout { grid-template-columns:210px minmax(0,1fr); } .kpis,.payment-kpis { grid-template-columns:1fr 1fr; } }
+    @media(max-width:650px) {
+      .layout { display:block; }
+      .layout aside { position:static;height:auto;padding:10px;background:#102548; }
+      .side-brand,.side-label,.side-foot,.nav-divider { display:none; }
+      .nav { display:flex;gap:6px;overflow:auto; }
+      .nav button,.nav a { width:auto;min-width:max-content;min-height:38px;padding:9px 10px;text-align:center;font-size:.78rem; }
+      .nav button[aria-current="page"]::before { display:none; }
+      .kpis,.payment-kpis { gap:8px; }
+      .payment-kpi { padding:14px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="/">UPI <span>Flow</span></a><div class="top-actions"><span id="userLabel">Loading account…</span><button id="logout" type="button">Sign out</button></div></header>
+  <div class="layout">
+    <aside>
+      <div class="side-brand"><span class="side-brand-mark">U</span><span>UPI Flow<small>Merchant workspace</small></span></div>
+      <div class="side-label">Payments</div><nav class="nav" aria-label="Workspace sections">
+      <button data-view="overview" aria-current="page">Overview</button>
+      <button data-view="payments">Payments</button>
+      <button data-view="transactions">Transactions</button>
+      <button data-view="orders">Orders</button>
+      <button data-view="customers">Customers</button>
+      <div class="nav-divider" aria-hidden="true"></div>
+      <button data-view="credentials">API Credentials</button>
+      <button data-view="webhooks">Webhooks</button>
+      <button data-view="integrations">Integrations</button>
+      <button data-view="settings">Settings</button>
+      <a href="/docs">Documentation</a>
+    </nav><div class="side-foot">Development workspace<br>Credentials use the <b>test</b> prefix. No real-money processing is enabled.</div></aside>
+    <main>
+      <section id="overview" class="view active">
+        <div class="page-head"><div><h1>Overview</h1><p>Payment-session activity for your selected merchant.</p></div><button id="createMerchant" class="button" type="button">+ Add website</button></div>
+        <div class="merchant-picker"><label for="merchantSelect">Website</label><select id="merchantSelect"><option value="">Loading merchant accounts…</option></select></div>
+        <div id="noMerchant" class="panel empty" hidden>No website is linked to your account yet. Add one to get separate sandbox credentials.</div>
+        <div id="merchantData" hidden>
+          <div class="kpis">
+            <article class="kpi"><span>Total sessions</span><strong id="totalCount">—</strong></article>
+            <article class="kpi"><span>SUCCESS / RECONCILED statuses</span><strong id="successCount">—</strong></article>
+            <article class="kpi"><span>Pending / observed</span><strong id="pendingCount">—</strong></article>
+            <article class="kpi"><span>Failed / expired</span><strong id="failedCount">—</strong></article>
+          </div>
+          <div class="notice">A status or amount shown here is not independent settlement proof. <b>OBSERVED_SUCCESS is not RECONCILED.</b> Do not fulfil orders based on browser callbacks. COD/counter SUCCESS does not mean money was received.</div>
+          <section class="panel" style="margin-top:18px"><div class="panel-head"><h2>Recent payment sessions</h2><div class="table-tools"><input id="transactionSearch" type="search" placeholder="Search order or status" aria-label="Search transactions"></div></div>
+            <div class="table-wrap"><table><thead><tr><th>Order</th><th>Payment ID</th><th>Amount</th><th>Method</th><th>Status</th><th>Created</th></tr></thead><tbody id="transactionRows"><tr><td colspan="6">Select a website.</td></tr></tbody></table></div>
+          </section>
+          <p id="dashboardMessage" role="status" class="muted"></p>
+        </div>
+      </section>
+      <section id="payments" class="view"><div class="page-head"><div><h1>Payments</h1><p>Merchant-scoped payment status summary from the existing API.</p></div></div><div class="notice">These are operational statuses, not independent settlement proof. A UPI order is not ready for fulfilment from a browser event or OBSERVED_SUCCESS alone.</div><div class="payment-kpis"><article class="payment-kpi"><span>Sessions returned</span><strong id="paymentTotalCount">—</strong></article><article class="payment-kpi"><span>Success statuses</span><strong id="paymentSuccessCount">—</strong></article><article class="payment-kpi"><span>Pending / observed</span><strong id="paymentPendingCount">—</strong></article><article class="payment-kpi"><span>Failed / expired</span><strong id="paymentFailedCount">—</strong></article></div><div class="panel"><div class="panel-head"><h2>Recent activity</h2><button class="button secondary" type="button" data-open-view="transactions">View transactions</button></div><p>The current summary API returns the latest payment sessions only. Use Transactions for the actual records; date-range and paginated endpoints are not present in this repository.</p></div></section>
+      <section id="transactions" class="view"><div class="page-head"><div><h1>Transactions</h1><p>Latest payment sessions returned by the existing merchant-scoped summary API.</p></div></div><div class="panel table-wrap" id="paymentsTable"></div><div class="notice">The current API returns up to 10 recent sessions. There is no separate transaction-history endpoint in the current repository.</div></section>
+      <section id="orders" class="view"><div class="page-head"><div><h1>Orders</h1><p>Order records remain in your own website backend.</p></div></div><div class="panel empty">No separate merchant order-list API exists in the current repository. Use your website's own order database and match it with the payment ID.</div></section>
+      <section id="customers" class="view"><div class="page-head"><div><h1>Customers</h1><p>Customer information is minimized here.</p></div></div><div class="panel empty">A merchant-owner-scoped customer listing API is not currently available; customer records are not exposed in this workspace.</div></section>
+      <section id="credentials" class="view"><div class="page-head"><div><h1>API credentials</h1><p>Manage the selected website's test credentials.</p></div></div><div class="panel"><div class="panel-head"><h2 id="credentialMerchant">Select a merchant</h2><button id="rotateCredentials" class="button secondary" type="button" disabled>Rotate test credentials</button></div><p>API keys and webhook secrets are never included in the page bundle or listed after creation. They are returned once when you create a merchant or rotate credentials. Store them only in that website backend's secret manager.</p><div class="notice">These <code>mk_test_</code> credentials are for development. Rotating invalidates the previously issued credentials.</div></div></section>
+      <section id="webhooks" class="view"><div class="page-head"><div><h1>Webhooks</h1><p>Webhook URL is configured when creating a merchant.</p></div></div><div id="webhookPanel" class="panel empty">Select a merchant to inspect its configured webhook URL.</div><div class="notice">Verify HMAC over raw request bytes, deduplicate delivery IDs, and validate merchant/order/amount/currency. Do not fulfil UPI orders until your documented reconciliation requirement is met.</div></section>
+      <section id="integrations" class="view"><div class="page-head"><div><h1>Integrations</h1><p>Use your server as the trust boundary.</p></div></div><div class="panel"><h2>Existing integration guides</h2><p><a href="/docs">Developer quickstart</a> · Repository guides: <code>docs/WEBSITE_INTEGRATION.md</code>, <code>docs/EXPRESS_INTEGRATION.md</code>, and <code>docs/NEXTJS_INTEGRATION.md</code>.</p><pre><code>POST /api/v1/payments
+X-Merchant-Id: &lt;merchant-id&gt;
+X-Merchant-Key: &lt;test-api-key&gt;</code></pre><p>The API key and webhook secret must only exist on your website's server.</p></div></section>
+      <section id="settings" class="view"><div class="page-head"><div><h1>Settings</h1><p>Merchant profile settings.</p></div></div><div class="panel"><p>Merchant name, slug, website, status, and webhook URL are displayed from the existing merchant APIs. Profile-edit and webhook-edit endpoints are not currently available.</p><div id="settingsPanel" class="empty">Select a merchant.</div></div></section>
+    </main>
+  </div>
+
+  <div id="merchantDialog" class="dialog-backdrop" hidden><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="merchantDialogTitle">
+    <h2 id="merchantDialogTitle">Add a website</h2><p>Create a separate sandbox merchant identity for this site.</p>
+    <form id="merchantForm"><div class="form-grid">
+      <div class="field"><label for="businessName">Website / business name</label><input id="businessName" name="businessName" required maxlength="120"></div>
+      <div class="field"><label for="slug">Unique slug</label><input id="slug" name="slug" pattern="[a-z0-9-]+" required maxlength="80" placeholder="my-project"></div>
+      <div class="field"><label for="websiteUrl">Website URL (optional)</label><input id="websiteUrl" name="websiteUrl" type="url" maxlength="2048" placeholder="https://example.test"></div>
+      <div class="field"><label for="contactEmail">Contact email (optional)</label><input id="contactEmail" name="contactEmail" type="email" maxlength="254"></div>
+      <div class="field span-2"><label for="webhookUrl">Webhook URL (optional)</label><input id="webhookUrl" name="webhookUrl" type="url" maxlength="2048" placeholder="https://your-backend.example/webhooks/upiflow"></div>
+    </div><p id="merchantFormMessage" role="alert"></p>
+      <div style="display:flex;justify-content:flex-end;gap:9px"><button id="cancelMerchant" class="button secondary" type="button">Cancel</button><button id="saveMerchant" class="button" type="submit">Create sandbox merchant</button></div>
+    </form>
+  </section></div>
+
+  <div id="credentialDialog" class="dialog-backdrop" hidden><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="credentialDialogTitle">
+    <h2 id="credentialDialogTitle">Store these credentials securely</h2><p id="credentialDialogWarning">They will not be shown again. Keep them on the website backend only; never put them in browser JavaScript.</p>
+    <div><b>Merchant ID</b><div class="secret-row"><code id="issuedMerchantId"></code><button class="button secondary" data-copy="issuedMerchantId" type="button">Copy</button></div></div>
+    <div><b>Test API key</b><div class="secret-row"><code id="issuedApiKey"></code><button class="button secondary" data-copy="issuedApiKey" type="button">Copy</button></div></div>
+    <div><b>Webhook signing secret</b><div class="secret-row"><code id="issuedWebhookSecret"></code><button class="button secondary" data-copy="issuedWebhookSecret" type="button">Copy</button></div></div>
+    <div style="display:flex;justify-content:flex-end;margin-top:18px"><button id="closeCredentials" class="button" type="button">I have saved them</button></div>
+  </section></div>
+  <div id="toast" class="toast" role="status" hidden></div>
+  <script>
+    (() => {
+      const $ = id => document.getElementById(id);
+      let merchants = [];
+      let selectedMerchant = null;
+      let currentSummary = null;
+      let toastTimer;
+
+      async function api(path, options = {}) {
+        const response = await fetch(path, {
+          credentials: 'same-origin',
+          ...options,
+          headers: { 'Content-Type': 'application/json', ...(options.headers || {}) }
+        });
+        let body = {};
+        try { body = await response.json(); } catch {}
+        if (response.status === 401) {
+          window.location.replace('/login?next=%2Fplatform');
+          throw new Error('Your session expired. Please sign in again.');
+        }
+        if (!response.ok) throw new Error(body.error || `Request failed (${response.status}).`);
+        return body;
+      }
+
+      function text(parent, tag, value, className = '') {
+        const node = document.createElement(tag);
+        node.textContent = value == null ? '' : String(value);
+        if (className) node.className = className;
+        parent.appendChild(node);
+        return node;
+      }
+
+      function notify(message) {
+        $('toast').textContent = message;
+        $('toast').hidden = false;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { $('toast').hidden = true; }, 2800);
+      }
+
+      function dateLabel(raw) {
+        if (!raw) return '—';
+        const date = new Date(raw);
+        return Number.isNaN(date.valueOf()) ? String(raw) : date.toLocaleString();
+      }
+
+      function amountLabel(row) {
+        const paise = Number(row.amount_paise ?? row.amountPaise);
+        if (Number.isFinite(paise)) {
+          return new Intl.NumberFormat('en-IN', { style: 'currency', currency: row.currency || 'INR' }).format(paise / 100);
+        }
+        return '—';
+      }
+
+      function transactionRows(rows) {
+        const tbody = $('transactionRows');
+        tbody.replaceChildren();
+        const query = $('transactionSearch').value.trim().toLowerCase();
+        const filtered = rows.filter(row => `${row.order_id || row.orderId || ''} ${row.id || ''} ${row.status || ''}`.toLowerCase().includes(query));
+        if (!filtered.length) {
+          const tr = document.createElement('tr');
+          text(tr, 'td', 'No matching payment sessions returned by the API.');
+          tr.firstElementChild.colSpan = 6;
+          tbody.appendChild(tr);
+          return;
+        }
+        for (const row of filtered) {
+          const tr = document.createElement('tr');
+          text(tr, 'td', row.order_id || row.orderId || '—');
+          text(tr, 'td', row.id || '—');
+          text(tr, 'td', amountLabel(row));
+          text(tr, 'td', row.method || '—');
+          const statusCell = document.createElement('td');
+          const badge = text(statusCell, 'span', row.status || 'UNKNOWN', 'status');
+          badge.dataset.status = row.status || '';
+          tr.appendChild(statusCell);
+          text(tr, 'td', dateLabel(row.created_at || row.createdAt));
+          tbody.appendChild(tr);
+        }
+      }
+
+      function renderSummary(summary) {
+        currentSummary = summary;
+        const totals = summary.totals || {};
+        $('totalCount').textContent = totals.total ?? 0;
+        $('successCount').textContent = totals.successful ?? 0;
+        $('pendingCount').textContent = totals.pending ?? 0;
+        $('failedCount').textContent = totals.failed ?? 0;
+        $('paymentTotalCount').textContent = totals.total ?? 0;
+        $('paymentSuccessCount').textContent = totals.successful ?? 0;
+        $('paymentPendingCount').textContent = totals.pending ?? 0;
+        $('paymentFailedCount').textContent = totals.failed ?? 0;
+        transactionRows(summary.recentTransactions || []);
+        const payments = $('paymentsTable');
+        payments.replaceChildren();
+        const table = document.createElement('table');
+        table.innerHTML = '<thead><tr><th>Order</th><th>Payment ID</th><th>Amount</th><th>Method</th><th>Status</th><th>Created</th></tr></thead><tbody></tbody>';
+        payments.appendChild(table);
+        const body = table.querySelector('tbody');
+        const rows = summary.recentTransactions || [];
+        for (const row of rows) {
+          const tr = document.createElement('tr');
+          text(tr, 'td', row.order_id || row.orderId || '—');
+          text(tr, 'td', row.id || '—');
+          text(tr, 'td', amountLabel(row));
+          text(tr, 'td', row.method || '—');
+          text(tr, 'td', row.status || 'UNKNOWN');
+          text(tr, 'td', dateLabel(row.created_at || row.createdAt));
+          body.appendChild(tr);
+        }
+        $('credentialMerchant').textContent = selectedMerchant.businessName || selectedMerchant.name;
+        $('rotateCredentials').disabled = false;
+        $('webhookPanel').className = 'panel';
+        $('webhookPanel').textContent = selectedMerchant.webhookUrl || 'No webhook URL is configured for this merchant.';
+        const settings = $('settingsPanel');
+        settings.className = 'empty';
+        settings.replaceChildren();
+        const lines = [
+          `Business: ${selectedMerchant.businessName || selectedMerchant.name}`,
+          `Merchant ID: ${selectedMerchant.id}`,
+          `Slug: ${selectedMerchant.slug || '—'}`,
+          `Website: ${selectedMerchant.websiteUrl || '—'}`,
+          `Status: ${selectedMerchant.status || '—'}`
+        ];
+        for (const line of lines) text(settings, 'p', line);
+      }
+
+      async function selectMerchant(id) {
+        selectedMerchant = merchants.find(merchant => merchant.id === id) || null;
+        $('merchantData').hidden = !selectedMerchant;
+        $('noMerchant').hidden = Boolean(selectedMerchant);
+        $('rotateCredentials').disabled = !selectedMerchant;
+        if (!selectedMerchant) return;
+        $('dashboardMessage').textContent = 'Loading live session summary…';
+        try {
+          const summary = await api(`/api/v1/platform/me/merchants/${encodeURIComponent(id)}/summary`);
+          renderSummary(summary);
+          $('dashboardMessage').textContent = 'Showing current database values for the latest sessions.';
+        } catch (error) {
+          $('dashboardMessage').textContent = error.message;
+        }
+      }
+
+      async function loadMerchants() {
+        const session = await api('/api/v1/auth/session');
+        $('userLabel').textContent = `${session.user.name} · ${session.user.email}`;
+        const result = await api('/api/v1/platform/me/merchants');
+        merchants = result.merchants || [];
+        const select = $('merchantSelect');
+        select.replaceChildren();
+        if (!merchants.length) {
+          $('noMerchant').hidden = false;
+          $('merchantData').hidden = true;
+          text(select, 'option', 'No website yet').value = '';
+          return;
+        }
+        for (const merchant of merchants) {
+          const option = text(select, 'option', `${merchant.businessName || merchant.name} · ${merchant.slug || merchant.id}`);
+          option.value = merchant.id;
+        }
+        await selectMerchant(merchants[0].id);
+      }
+
+      document.querySelectorAll('.nav button[data-view]').forEach(button => button.addEventListener('click', () => {
+        document.querySelectorAll('.nav button').forEach(item => {
+          item.removeAttribute('aria-current');
+          if (item === button) item.setAttribute('aria-current', 'page');
+        });
+        document.querySelectorAll('.view').forEach(view => view.classList.toggle('active', view.id === button.dataset.view));
+        if (button.dataset.view === 'payments' && currentSummary) renderSummary(currentSummary);
+      }));
+      document.querySelector('[data-open-view="transactions"]').addEventListener('click', () => {
+        document.querySelector('.nav button[data-view="transactions"]').click();
+      });
+      $('merchantSelect').addEventListener('change', event => selectMerchant(event.target.value));
+      $('transactionSearch').addEventListener('input', () => transactionRows(currentSummary?.recentTransactions || []));
+      $('createMerchant').addEventListener('click', () => {
+        $('merchantDialog').hidden = false;
+        $('businessName').focus();
+      });
+      $('cancelMerchant').addEventListener('click', () => { $('merchantDialog').hidden = true; });
+      $('merchantForm').addEventListener('submit', async event => {
+        event.preventDefault();
+        const button = $('saveMerchant');
+        button.disabled = true;
+        $('merchantFormMessage').textContent = '';
+        const data = new FormData(event.currentTarget);
+        const body = Object.fromEntries(data.entries());
+        for (const key of Object.keys(body)) if (!body[key]) delete body[key];
+        try {
+          const result = await api('/api/v1/platform/me/merchants', { method: 'POST', body: JSON.stringify(body) });
+          $('merchantDialog').hidden = true;
+          $('merchantForm').reset();
+          merchants.push(result.merchant);
+          const option = text($('merchantSelect'), 'option', `${result.merchant.name} · ${result.merchant.slug}`);
+          option.value = result.merchant.id;
+          $('merchantSelect').value = result.merchant.id;
+          await selectMerchant(result.merchant.id);
+          showCredentials(result.credentials, result.warning);
+        } catch (error) {
+          $('merchantFormMessage').textContent = error.message;
+        } finally { button.disabled = false; }
+      });
+
+      function showCredentials(credentials, warning) {
+        $('issuedMerchantId').textContent = credentials.merchantId;
+        $('issuedApiKey').textContent = credentials.apiKey;
+        $('issuedWebhookSecret').textContent = credentials.webhookSecret;
+        $('credentialDialogWarning').textContent = warning || 'Returned once. Keep these values only in your website backend.';
+        $('credentialDialog').hidden = false;
+      }
+
+      $('rotateCredentials').addEventListener('click', async () => {
+        if (!selectedMerchant || !window.confirm('Rotate this website’s test API key and webhook secret? The current values will stop working.')) return;
+        $('rotateCredentials').disabled = true;
+        try {
+          const credentials = await api(`/api/v1/platform/me/merchants/${encodeURIComponent(selectedMerchant.id)}/rotate-credentials`, { method: 'POST', body: '{}' });
+          showCredentials(credentials, credentials.warning);
+        } catch (error) { notify(error.message); }
+        finally { $('rotateCredentials').disabled = false; }
+      });
+      document.querySelectorAll('[data-copy]').forEach(button => button.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText($(button.dataset.copy).textContent);
+          notify('Copied. Store it in your website backend secret manager.');
+        } catch { notify('Clipboard unavailable. Select and copy the credential manually.'); }
+      }));
+      $('closeCredentials').addEventListener('click', () => {
+        $('credentialDialog').hidden = true;
+        $('issuedMerchantId').textContent = '';
+        $('issuedApiKey').textContent = '';
+        $('issuedWebhookSecret').textContent = '';
+      });
+      $('logout').addEventListener('click', async () => {
+        try { await api('/api/v1/auth/logout', { method: 'POST', body: '{}' }); }
+        finally { window.location.replace('/login'); }
+      });
+      loadMerchants().catch(error => {
+        $('userLabel').textContent = 'Session required';
+        if (error.message !== 'Your session expired. Please sign in again.') $('dashboardMessage').textContent = error.message;
+      });
+    })();
+  </script>
+</body>
+</html>

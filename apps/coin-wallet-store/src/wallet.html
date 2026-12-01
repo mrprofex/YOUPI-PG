@@ -3,25 +3,25 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Customer Account · YOUPI Store</title>
+  <title>UPI Flow · Demo Wallet</title>
   <style>
     :root {
-      --bg: #090d16;
-      --card-bg: #131b2e;
-      --border: #243049;
-      --primary: #2563eb;
-      --primary-hover: #1d4ed8;
-      --primary-glow: rgba(37, 99, 235, 0.25);
-      --text: #f8fafc;
-      --text-muted: #94a3b8;
-      --success: #10b981;
+      --bg: #f5f6f8;
+      --card-bg: #ffffff;
+      --border: #e4e8ee;
+      --primary: #f27b35;
+      --primary-hover: #db5e20;
+      --primary-glow: rgba(242, 123, 53, 0.2);
+      --text: #17233a;
+      --text-muted: #758195;
+      --success: #2e9b71;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
 
     header {
-      background: rgba(2, 6, 23, 0.85);
+      background: rgba(255, 255, 255, 0.94);
       backdrop-filter: blur(12px);
       -webkit-backdrop-filter: blur(12px);
       border-bottom: 1px solid var(--border);
@@ -34,14 +34,14 @@
       z-index: 40;
     }
 
-    .brand { font-size: 1.35rem; font-weight: 800; color: #38bdf8; text-decoration: none; display: flex; align-items: center; gap: 0.6rem; }
+    .brand { font-size: 1.35rem; font-weight: 800; color: #101b33; text-decoration: none; display: flex; align-items: center; gap: 0.6rem; }
     .brand-icon { font-size: 1.5rem; }
 
     main { max-width: 900px; width: 100%; margin: 0 auto; padding: 2.5rem 1.5rem; flex: 1; }
 
     .celebration-banner {
-      background: rgba(16, 185, 129, 0.12);
-      border: 1px solid rgba(16, 185, 129, 0.35);
+      background: rgba(242, 123, 53, 0.1);
+      border: 1px solid rgba(242, 123, 53, 0.28);
       border-radius: 1.1rem;
       padding: 1.5rem;
       margin-bottom: 2rem;
@@ -55,7 +55,7 @@
     }
 
     .balance-card {
-      background: var(--card-bg);
+      background: #101b33;
       border: 1px solid var(--border);
       border-radius: 1.25rem;
       padding: 2.25rem 2rem;
@@ -64,11 +64,11 @@
       box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
     }
 
-    .balance-label { font-size: 0.85rem; color: var(--text-muted); text-transform: uppercase; font-weight: 800; letter-spacing: 0.06em; }
+    .balance-label { font-size: 0.85rem; color: #aab5c7; text-transform: uppercase; font-weight: 800; letter-spacing: 0.06em; }
     .balance-val {
       font-size: 3.6rem;
       font-weight: 900;
-      color: #f59e0b;
+      color: #ff9a61;
       margin: 0.5rem 0;
       display: flex;
       align-items: center;
@@ -93,23 +93,23 @@
     }
 
     .btn-buy {
-      background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
-      color: #0b0f19;
-      box-shadow: 0 4px 12px rgba(245, 158, 11, 0.25);
+      background: linear-gradient(135deg, #f27b35 0%, #db5e20 100%);
+      color: #ffffff;
+      box-shadow: 0 4px 12px rgba(242, 123, 53, 0.25);
     }
 
     .btn-buy:hover {
-      background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%);
+      background: linear-gradient(135deg, #ff9a61 0%, #f27b35 100%);
       transform: translateY(-2px);
-      box-shadow: 0 6px 18px rgba(245, 158, 11, 0.4);
+      box-shadow: 0 6px 18px rgba(242, 123, 53, 0.35);
     }
 
-    .card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 1.25rem; padding: 1.75rem; box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2); }
-    .card-title { font-size: 1.2rem; font-weight: 800; margin-bottom: 1.25rem; color: #ffffff; }
+    .card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 1.25rem; padding: 1.75rem; box-shadow: 0 4px 20px rgba(16, 27, 51, 0.07); }
+    .card-title { font-size: 1.2rem; font-weight: 800; margin-bottom: 1.25rem; color: #101b33; }
 
     table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
-    th { text-align: left; padding: 0.85rem 1rem; background: #090d16; color: var(--text-muted); font-weight: 800; border-bottom: 1px solid var(--border); text-transform: uppercase; font-size: 0.75rem; letter-spacing: 0.05em; }
-    td { padding: 1rem; border-bottom: 1px solid var(--border); }
+    th { text-align: left; padding: 0.85rem 1rem; background: #f4f6f8; color: var(--text-muted); font-weight: 800; border-bottom: 1px solid var(--border); text-transform: uppercase; font-size: 0.75rem; letter-spacing: 0.05em; }
+    td { padding: 1rem; border-bottom: 1px solid var(--border); color: #354156; }
     tr:last-child td { border-bottom: none; }
 
     .badge-credited {
@@ -141,8 +141,8 @@
       transition: all 0.15s;
     }
     .quick-pack-item:hover {
-      border-color: #f59e0b;
-      background: #1e293b;
+      border-color: #f27b35;
+      background: #25334b;
       transform: translateY(-2px);
     }
 
@@ -154,7 +154,7 @@
 <header>
   <a href="/" class="brand">
     <span class="brand-icon">⚡</span>
-    <span>YOUPI Store</span>
+    <span>UPI Flow</span>
   </a>
   <a href="/" class="btn btn-buy" style="padding:0.45rem 1rem; font-size:0.85rem; text-decoration:none;">
     ← Back to Store
@@ -165,21 +165,21 @@
   <!-- Optional Celebration Banner -->
   <div class="celebration-banner" id="successBanner" hidden>
     <div style="font-size: 2.5rem; margin-bottom: 0.35rem;">🎉</div>
-    <h2 style="color: #34d399; margin-bottom: 0.35rem; font-size: 1.45rem;">Top-Up Successful!</h2>
+    <h2 style="color: #a9572d; margin-bottom: 0.35rem; font-size: 1.25rem;">Checkout return received</h2>
     <p style="color: var(--text-muted); font-size: 0.95rem;">
-      Your payment was confirmed and your coins have been loaded into your vault balance!
+      This page does not confirm payment. Demo credits appear only after the backend receives a valid signed RECONCILED webhook.
     </p>
   </div>
 
   <!-- Wallet Balance Tile -->
   <div class="balance-card">
-    <div class="balance-label">Current Vault Balance</div>
+    <div class="balance-label">Current Demo Wallet Balance</div>
     <div class="balance-val">
       <span>🪙</span>
       <span id="walletCoinsDisplay">...</span>
     </div>
-    <p style="color: var(--text-muted); font-size: 0.95rem; margin-bottom: 1.75rem;">
-      Ready to use for in-game purchases, battle passes, and digital unlocks.
+    <p style="color: #bac4d4; font-size: 0.95rem; margin-bottom: 1.75rem;">
+      Synthetic wallet credits for exploring the local checkout flow.
     </p>
     <button type="button" class="btn btn-buy" onclick="openQuickPackModal()">
       ⚡ Top Up More Coins (Popup Drawer)
@@ -208,7 +208,7 @@
   </div>
 </main>
 
-<!-- Quick Pack Chooser Modal (Directly opens YouPI Drawer) -->
+<!-- Quick Pack Chooser Modal -->
 <div class="quick-modal" id="quickModal">
   <div class="quick-modal-card">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1.25rem;">
@@ -250,7 +250,7 @@
   </div>
 </div>
 
-<!-- Universal YOUPI PG Integration SDK -->
+<!-- Existing checkout SDK -->
 <script src="/youpi.js"></script>
 
 <script>
@@ -312,18 +312,16 @@
             checkoutUrl: data.checkoutUrl,
             order_id: data.orderId,
             amount: price,
-            name: 'YOUPI Store',
+            name: 'UPI Flow Demo Wallet',
             description: `${packName}`,
             handler: async function(paymentResponse) {
-              // Direct instant credit
+              // Browser callbacks do not grant credits; the backend waits for reconciliation.
               await fetch('/api/verify-payment', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                   paymentId: paymentResponse.utr || paymentResponse.paymentId || data.paymentId,
                   orderId: data.orderId,
-                  coins: coins,
-                  packName: packName
                 })
               });
               document.getElementById('successBanner').hidden = false;

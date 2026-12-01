@@ -48,13 +48,20 @@ import { registerAdminRoutes } from './routes/admin.routes.js';
 import { registerStatementRoutes } from './routes/statement.routes.js';
 import { registerCustomerRoutes } from './routes/customer.routes.js';
 import { registerDeviceRoutes } from './routes/device.routes.js';
+import { registerPlatformAuthRoutes } from './routes/platform-auth.routes.js';
+import { PlatformAuthRepository } from '@youpi/db';
 import { getWhatsAppBerryService, WhatsAppBerryService } from './services/whatsapp-berry.service.js';
 import { ObserverPollerService } from './services/observer-poller.service.js';
 
-export function createPaymentApp(customDb = null, options = {}) {
+export async function createPaymentApp(customDb = null, options = {}) {
   const db = customDb || getDatabase();
-  ensureDatabaseInitialized(db);
-  const { defaultMerchant } = runMigrations(db);
+  let defaultMerchant = null;
+  if (db.isPostgres) {
+    // Cloud mode requires an explicit migration step. Application startup is read-only.
+  } else {
+    await ensureDatabaseInitialized(db);
+    ({ defaultMerchant = null } = await runMigrations(db));
+  }
   const isCustom = !!customDb;
   const whatsappBerryService = options.whatsappBerryService || (isCustom ? new WhatsAppBerryService({
     sessionId: 'test_berry_session',
@@ -72,6 +79,7 @@ export function createPaymentApp(customDb = null, options = {}) {
   const ticketRepo = new SupportTicketRepository(db);
   const auditRepo = new AuditLogRepository(db);
   const deviceRepo = new DeviceRepository(db);
+  const platformAuthRepo = new PlatformAuthRepository(db);
 
   const eventEmitter = new EventEmitter();
 
@@ -155,9 +163,9 @@ export function createPaymentApp(customDb = null, options = {}) {
   } catch {}
 
   // BULLETPROOF QUEUE PROMOTION HANDLER
-  function handleSlotFreedAndPromote(receivingAccountId) {
+  async function handleSlotFreedAndPromote(receivingAccountId) {
     if (!receivingAccountId) return null;
-    const promoted = queueEngine.promoteNext(receivingAccountId);
+    const promoted = await queueEngine.promoteNext(receivingAccountId);
     if (promoted) {
       if (promoted.expiresAt) {
         timingEngine.startActiveTimer(promoted.id, promoted.expiresAt);
@@ -174,8 +182,16 @@ export function createPaymentApp(customDb = null, options = {}) {
     return promoted;
   }
 
-  eventEmitter.on('PAYMENT.OBSERVED_SUCCESS', (data) => {
-    const session = sessionRepo.findById(data.paymentId);
+  const onPaymentEvent = (name, handler) => {
+    eventEmitter.on(name, data => {
+      Promise.resolve(handler(data)).catch(err => {
+        console.error(`[payment-api] ${name} handler failed:`, err);
+      });
+    });
+  };
+
+  onPaymentEvent('PAYMENT.OBSERVED_SUCCESS', async (data) => {
+    const session = await sessionRepo.findById(data.paymentId);
     if (session) {
       server.broadcastSse(session.id, 'status_change', {
         status: PaymentStatus.OBSERVED_SUCCESS,
@@ -184,39 +200,39 @@ export function createPaymentApp(customDb = null, options = {}) {
         verificationTag: data.verificationTag || session.verificationTag,
         sources: data.sources || session.verificationSources
       });
-      webhookEngine.dispatch('OBSERVED_SUCCESS', session).catch(() => {});
-      handleSlotFreedAndPromote(session.receivingAccountId);
+      await webhookEngine.dispatch('OBSERVED_SUCCESS', session);
+      await handleSlotFreedAndPromote(session.receivingAccountId);
     }
   });
 
-  eventEmitter.on('PAYMENT.MANUAL_REVIEW', (data) => {
-    const session = sessionRepo.findById(data.paymentId);
+  onPaymentEvent('PAYMENT.MANUAL_REVIEW', async (data) => {
+    const session = await sessionRepo.findById(data.paymentId);
     if (session) {
       server.broadcastSse(session.id, 'status_change', {
         status: PaymentStatus.MANUAL_REVIEW,
         settlementState: 'MANUAL_REVIEW',
         reason: data.reason || null
       });
-      webhookEngine.dispatch('MANUAL_REVIEW', session).catch(() => {});
-      handleSlotFreedAndPromote(session.receivingAccountId);
+      await webhookEngine.dispatch('MANUAL_REVIEW', session);
+      await handleSlotFreedAndPromote(session.receivingAccountId);
     }
   });
 
-  eventEmitter.on('PAYMENT.RECONCILED', (data) => {
-    const session = sessionRepo.findById(data.paymentId);
+  onPaymentEvent('PAYMENT.RECONCILED', async (data) => {
+    const session = await sessionRepo.findById(data.paymentId);
     if (session && session.status === PaymentStatus.RECONCILED) {
       server.broadcastSse(session.id, 'status_change', {
         status: PaymentStatus.RECONCILED,
         settlementState: 'RECONCILED',
         statementLineId: data.statementLineId || null
       });
-      webhookEngine.dispatch('RECONCILED', session).catch(() => {});
+      await webhookEngine.dispatch('RECONCILED', session);
     }
   });
 
   // When a payment succeeds, fails, expires, or cancels: dispatch webhook & promote next queued customer
-  eventEmitter.on('PAYMENT.SUCCESS', (data) => {
-    const session = sessionRepo.findById(data.paymentId);
+  onPaymentEvent('PAYMENT.SUCCESS', async (data) => {
+    const session = await sessionRepo.findById(data.paymentId);
     if (session) {
       server.broadcastSse(session.id, 'status_change', {
         status: PaymentStatus.SUCCESS,
@@ -224,8 +240,8 @@ export function createPaymentApp(customDb = null, options = {}) {
         verificationTag: data.verificationTag || session.verificationTag,
         sources: data.sources || session.verificationSources
       });
-      webhookEngine.dispatch('SUCCESS', session).catch(() => {});
-      handleSlotFreedAndPromote(session.receivingAccountId);
+      await webhookEngine.dispatch('SUCCESS', session);
+      await handleSlotFreedAndPromote(session.receivingAccountId);
     }
   });
 
@@ -238,33 +254,33 @@ export function createPaymentApp(customDb = null, options = {}) {
     });
   });
 
-  eventEmitter.on('PAYMENT.FAILED', (data) => {
-    const session = sessionRepo.findById(data.paymentId);
+  onPaymentEvent('PAYMENT.FAILED', async (data) => {
+    const session = await sessionRepo.findById(data.paymentId);
     if (session) {
-      webhookEngine.dispatch('FAILED', session).catch(() => {});
-      handleSlotFreedAndPromote(session.receivingAccountId);
+      await webhookEngine.dispatch('FAILED', session);
+      await handleSlotFreedAndPromote(session.receivingAccountId);
     }
   });
 
-  eventEmitter.on('PAYMENT.EXPIRED', (data) => {
-    const session = sessionRepo.findById(data.paymentId);
+  onPaymentEvent('PAYMENT.EXPIRED', async (data) => {
+    const session = await sessionRepo.findById(data.paymentId);
     if (session) {
       server.broadcastSse(session.id, 'status_change', {
         status: PaymentStatus.EXPIRED
       });
-      webhookEngine.dispatch('EXPIRED', session).catch(() => {});
-      handleSlotFreedAndPromote(session.receivingAccountId);
+      await webhookEngine.dispatch('EXPIRED', session);
+      await handleSlotFreedAndPromote(session.receivingAccountId);
     }
   });
 
-  eventEmitter.on('PAYMENT.CANCELLED', (data) => {
-    const session = sessionRepo.findById(data.paymentId);
+  onPaymentEvent('PAYMENT.CANCELLED', async (data) => {
+    const session = await sessionRepo.findById(data.paymentId);
     if (session) {
       server.broadcastSse(session.id, 'status_change', {
         status: PaymentStatus.CANCELLED
       });
-      webhookEngine.dispatch('CANCELLED', session).catch(() => {});
-      handleSlotFreedAndPromote(session.receivingAccountId);
+      await webhookEngine.dispatch('CANCELLED', session);
+      await handleSlotFreedAndPromote(session.receivingAccountId);
     }
   });
 
@@ -294,73 +310,81 @@ export function createPaymentApp(customDb = null, options = {}) {
   });
 
 
-  // Continuous 1-second background queue sync and auto-expiry daemon
-  const queueSyncDaemon = setInterval(() => {
+  const startBackgroundTasks = options.startBackgroundTasks
+    ?? (!db.isPostgres && process.env.YOUPI_BACKGROUND_MODE !== 'SEPARATE_WORKER');
+  let queueSyncDaemon = null;
+  let webhookRetryDaemon = null;
+
+  // The HTTP process keeps local-only timers for SQLite development. In hosted mode,
+  // a separate worker owns expiry, queue promotion, recovery, and webhook retries.
+  let queueSyncInFlight = false;
+  const syncQueue = async () => {
+    if (queueSyncInFlight) return;
+    queueSyncInFlight = true;
     try {
       const nowIso = new Date().toISOString();
 
       // Sweep expired ACTIVE sessions
-      const expiredActive = db.query(`
+      const expiredActive = await db.query(`
         SELECT id, merchant_id, order_id, receiving_account_id FROM payment_sessions
         WHERE status = 'ACTIVE' AND expires_at <= ?
       `, [nowIso]);
 
       for (const row of expiredActive) {
-        sessionRepo.transitionToTerminal(row.id, PaymentStatus.EXPIRED);
+        await sessionRepo.transitionToTerminal(row.id, PaymentStatus.EXPIRED);
         server.broadcastSse(row.id, 'status_change', { status: PaymentStatus.EXPIRED });
         eventEmitter.emit('PAYMENT.EXPIRED', {
           paymentId: row.id,
           orderId: row.order_id,
           merchantId: row.merchant_id
         });
-        handleSlotFreedAndPromote(row.receiving_account_id);
+        await handleSlotFreedAndPromote(row.receiving_account_id);
       }
 
       // Sweep failed PROCESSING sessions
-      const failedProc = db.query(`
+      const failedProc = await db.query(`
         SELECT id, merchant_id, order_id, receiving_account_id FROM payment_sessions
         WHERE status = 'PROCESSING' AND processing_expires_at <= ?
       `, [nowIso]);
 
       for (const row of failedProc) {
-        sessionRepo.transitionToTerminal(row.id, PaymentStatus.FAILED);
+        await sessionRepo.transitionToTerminal(row.id, PaymentStatus.FAILED);
         server.broadcastSse(row.id, 'status_change', { status: PaymentStatus.FAILED });
         eventEmitter.emit('PAYMENT.FAILED', {
           paymentId: row.id,
           orderId: row.order_id,
           merchantId: row.merchant_id
         });
-        handleSlotFreedAndPromote(row.receiving_account_id);
+        await handleSlotFreedAndPromote(row.receiving_account_id);
       }
 
       // Scan for vacant receiving accounts that have waiting queued sessions
-      const vacantAccounts = db.query(`
+      const vacantAccounts = await db.query(`
         SELECT id FROM payment_receiving_accounts
         WHERE is_active = 1 AND (is_slot_busy = 0 OR current_active_session_id IS NULL)
       `);
 
       for (const acc of vacantAccounts) {
-        handleSlotFreedAndPromote(acc.id);
+        await handleSlotFreedAndPromote(acc.id);
       }
-    } catch {}
-  }, 1000);
+    } finally {
+      queueSyncInFlight = false;
+    }
+  };
 
-  if (queueSyncDaemon.unref) queueSyncDaemon.unref();
+  if (startBackgroundTasks) {
+    queueSyncDaemon = setInterval(() => {
+      syncQueue().catch(err => console.error('[payment-api] Queue sync failed:', err));
+    }, 1000);
+    if (queueSyncDaemon.unref) queueSyncDaemon.unref();
 
-  // Continuous Recurring Webhook Retry Daemon (Sweeps and dispatches pending webhook deliveries every 5s)
-  //
-  // The tick is defensive: `retryPending()` is expected to return a promise,
-  // but a throw inside it — or a non-promise return — must not escape the
-  // interval callback, because an exception thrown from a timer callback is
-  // an unhandled error that can take the process down.
-  const webhookRetryDaemon = setInterval(() => {
-    try {
-      const outcome = webhookEngine.recoverOutbox().then(() => webhookEngine.retryPending());
-      if (outcome && typeof outcome.catch === 'function') outcome.catch(() => {});
-    } catch {}
-  }, Number(process.env.WEBHOOK_RETRY_INTERVAL_MS || 5000));
-
-  if (webhookRetryDaemon.unref) webhookRetryDaemon.unref();
+    webhookRetryDaemon = setInterval(() => {
+      webhookEngine.recoverOutbox()
+        .then(() => webhookEngine.retryPending())
+        .catch(err => console.error('[payment-api] Webhook retry sweep failed:', err));
+    }, Number(process.env.WEBHOOK_RETRY_INTERVAL_MS || 5000));
+    if (webhookRetryDaemon.unref) webhookRetryDaemon.unref();
+  }
 
   // Consolidated, Coordinated Observer Polling & Verification Daemon
   // Eliminates duplicate HTTP sweeps, enforces 1.5s-2s cooldown, and prevents SQLite write contention
@@ -375,21 +399,21 @@ export function createPaymentApp(customDb = null, options = {}) {
     smsPort: Number(process.env.SMS_OBSERVER_PORT || 6002),
     gmailPort: Number(process.env.GMAIL_OBSERVER_PORT || 6003),
     smsBaseUrl: process.env.SMS_OBSERVER_URL,
-    gmailBaseUrl: process.env.GMAIL_OBSERVER_URL
+    gmailBaseUrl: process.env.GMAIL_OBSERVER_URL,
+    autoStart: false
   });
+
+  if (options.enableObserverPolling === true && !db.isPostgres) {
+    observerPollerService.start();
+  }
 
   // Execute crash recovery on boot (AFTER event listeners are wired so recovered terminal transitions emit webhooks)
-  const recoveryStats = recoveryEngine.recover();
-  // Replay only outboxed transitions that lack a durable delivery record.
-  webhookEngine.recoverOutbox().catch(err => {
-    console.error('[webhook] Failed to recover terminal-event outbox:', err.message);
-  });
-
-  // Immediately kick off a background retry sweep for any recovered in-flight or backfilled webhooks
-  try {
-    const initialRetry = webhookEngine.retryPending();
-    if (initialRetry && typeof initialRetry.catch === 'function') initialRetry.catch(() => {});
-  } catch {}
+  let recoveryStats = null;
+  if (startBackgroundTasks) {
+    recoveryStats = await recoveryEngine.recover();
+    await webhookEngine.recoverOutbox();
+    await webhookEngine.retryPending();
+  }
 
   // Health check routes
   const healthHandler = (req, res) => {
@@ -437,6 +461,7 @@ export function createPaymentApp(customDb = null, options = {}) {
     whatsappBerryService,
     webhookEngine,
     observerPollerService,
+    platformAuthRepo,
     otpCooldownMs: options.otpCooldownMs
   };
 
@@ -447,18 +472,20 @@ export function createPaymentApp(customDb = null, options = {}) {
   registerStatementRoutes(server, context);
   registerCustomerRoutes(server, context);
   registerDeviceRoutes(server, context);
+  registerPlatformAuthRoutes(server, context);
 
-  function destroy() {
-    clearInterval(queueSyncDaemon);
-    clearInterval(webhookRetryDaemon);
+  async function destroy() {
+    if (queueSyncDaemon) clearInterval(queueSyncDaemon);
+    if (webhookRetryDaemon) clearInterval(webhookRetryDaemon);
     observerPollerService.destroy();
     timingEngine.destroy();
     if (typeof attributionEngine.destroy === 'function') {
       attributionEngine.destroy();
     }
     if (whatsappBerryService && typeof whatsappBerryService.disconnect === 'function') {
-      whatsappBerryService.disconnect({ cleanSession: false }).catch(() => {});
+      await whatsappBerryService.disconnect({ cleanSession: false });
     }
+    if (!isCustom && typeof db.close === 'function') await db.close();
   }
 
   return {
@@ -469,13 +496,13 @@ export function createPaymentApp(customDb = null, options = {}) {
   };
 }
 
-export function startServer(port = null, customDb = null) {
+export async function startServer(port = null, customDb = null, options = {}) {
   const finalPort = port ?? Number(
   process.env.PORT || process.env.PAYMENT_API_PORT || 6100
   );
-  const app = createPaymentApp(customDb);
+  const app = await createPaymentApp(customDb, options);
 
-  return new Promise(resolve => {
+  return new Promise((resolve, reject) => {
     // Loopback by default; reach this service via the local Cloudflare Tunnel, not 0.0.0.0.
     const bindHost = process.env.YOUPI_BIND_HOST || (process.env.RENDER ? '0.0.0.0' : '127.0.0.1');
     const instance = app.rawServer.listen(finalPort, bindHost, () => {
@@ -483,16 +510,20 @@ export function startServer(port = null, customDb = null) {
       resolve({
         app,
         port: finalPort,
-        close: () => new Promise(cb => {
-          app.destroy();
-          instance.close(cb);
-        })
+        close: async () => {
+          await app.destroy();
+          await new Promise((cb, rejectClose) => instance.close(err => err ? rejectClose(err) : cb()));
+        }
       });
     });
+    instance.once('error', reject);
   });
 }
 
 // Auto-run if executed directly as main script
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  startServer();
+  startServer().catch(err => {
+    console.error('[Payment API] Failed to start:', err);
+    process.exitCode = 1;
+  });
 }

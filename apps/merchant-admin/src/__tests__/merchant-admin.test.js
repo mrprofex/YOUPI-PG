@@ -10,15 +10,29 @@ describe('Merchant Admin Integration Tests', () => {
   let serverInstance;
   let baseUrl;
   let testDb;
+  let checkoutFixture;
+  let checkoutFixtureUrl;
+  let previousCheckoutUrl;
 
   before(async () => {
     testDb = new Database({ inMemory: true });
+    previousCheckoutUrl = process.env.CHECKOUT_PORTAL_URL;
+    checkoutFixture = http.createServer((req, res) => {
+      res.writeHead(200, { 'Content-Type': 'text/plain' });
+      res.end(`checkout-fixture:${req.url}`);
+    });
+    await new Promise(resolve => checkoutFixture.listen(0, '127.0.0.1', resolve));
+    checkoutFixtureUrl = `http://127.0.0.1:${checkoutFixture.address().port}`;
+    process.env.CHECKOUT_PORTAL_URL = checkoutFixtureUrl;
     serverInstance = await startAdminServer(6101, { db: testDb });
     baseUrl = `http://localhost:${serverInstance.port}`;
   });
 
   after(async () => {
     await serverInstance.close();
+    await new Promise(resolve => checkoutFixture.close(resolve));
+    if (previousCheckoutUrl === undefined) delete process.env.CHECKOUT_PORTAL_URL;
+    else process.env.CHECKOUT_PORTAL_URL = previousCheckoutUrl;
     testDb.close();
   });
 
@@ -42,8 +56,58 @@ describe('Merchant Admin Integration Tests', () => {
     assert.equal(json.service, 'merchant-admin');
   });
 
-  test('GET / renders dashboard with queue monitor, observers, counter desk & pairing modal', async () => {
+  test('GET / renders UPI Flow public landing page', async () => {
     const res = await get('/');
+    assert.equal(res.status, 200);
+    assert.ok(res.headers['content-type'].includes('text/html'));
+    assert.ok(res.text.includes('<title>UPI Flow — Payment infrastructure for builders</title>'));
+    assert.ok(res.text.includes('Payment infrastructure for builders'));
+    assert.ok(res.text.includes('href="/signup"'));
+  });
+
+  test('login and signup routes render the email, password and Google auth application', async () => {
+    const login = await get('/login');
+    const signup = await get('/signup');
+    assert.equal(login.status, 200);
+    assert.equal(signup.status, 200);
+    assert.ok(login.text.includes('Sign in to your UPI Flow workspace.'));
+    assert.ok(signup.text.includes('Create your UPI Flow workspace.'));
+    assert.ok(signup.text.includes('Create account'));
+    assert.ok(login.text.includes('Continue with Google'));
+    assert.ok(login.text.includes('/api/v1/auth/${registering ?'));
+    assert.ok(login.text.includes('/api/v1/auth/password-reset/request'));
+    assert.ok(login.text.includes('togglePassword'));
+  });
+
+  test('GET /platform renders owner-scoped merchant dashboard without admin credential UI', async () => {
+    const res = await get('/platform');
+    assert.equal(res.status, 200);
+    assert.ok(res.text.includes('Merchant workspace'));
+    assert.ok(res.text.includes('/api/v1/platform/me/merchants'));
+    assert.ok(res.text.includes('API Credentials'));
+    assert.ok(res.text.includes('OBSERVED_SUCCESS is not RECONCILED'));
+    assert.ok(!res.text.includes('ADMIN_API_TOKEN'));
+  });
+
+  test('GET /docs serves integration and status guidance', async () => {
+    const res = await get('/docs');
+    assert.equal(res.status, 200);
+    assert.ok(res.text.includes('POST /api/v1/payments'));
+    assert.ok(res.text.includes('OBSERVED_SUCCESS'));
+    assert.ok(res.text.includes('docs/EXPRESS_INTEGRATION.md'));
+  });
+
+  test('checkout pages and assets are proxied to the existing checkout portal', async () => {
+    const page = await get('/checkout/pay_synthetic_123');
+    const css = await get('/css/checkout.css');
+    assert.equal(page.status, 200);
+    assert.equal(page.text, 'checkout-fixture:/checkout/pay_synthetic_123');
+    assert.equal(css.status, 200);
+    assert.equal(css.text, 'checkout-fixture:/css/checkout.css');
+  });
+
+  test('GET /admin preserves the operator dashboard', async () => {
+    const res = await get('/admin');
     assert.equal(res.status, 200);
     assert.ok(res.headers['content-type'].includes('text/html'));
 
@@ -90,15 +154,15 @@ describe('Merchant Admin Integration Tests', () => {
     const adminServer = new AdminServer({ db: testDb });
     const html = adminServer.renderHtml();
 
-    assert.ok(html.includes('<title>Merchant &amp; Supervisor Hub - ApexMerchant Suite</title>') || html.includes('<title>Merchant & Supervisor Hub - ApexMerchant Suite</title>'));
-    assert.ok(html.includes('<span>🛡️ ApexMerchant Suite</span>'));
+    assert.ok(html.includes('<title>UPI Flow Admin - ApexMerchant Suite</title>'));
+    assert.ok(html.includes('<span>UPI <b style="color:#f47735">Flow</b></span>'));
     assert.ok(html.includes('Security Engine v2 &bull; ApexMerchant Suite'));
 
     process.env = { ...origEnv };
   });
 
   test('Payment QR Stand Studio tab and stand controls are present in admin dashboard', async () => {
-    const res = await get('/');
+    const res = await get('/admin');
     assert.equal(res.status, 200);
     assert.ok(res.text.includes('Payment QR Stand Studio'));
     assert.ok(res.text.includes('id="subViewStoreStand"'));

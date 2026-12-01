@@ -3,33 +3,28 @@ let currentAmount = 1.00;
 const photos = [
   {
     url: '/assets/gateway_pc_checkout.png?v=2',
-    badge: '💻 Desktop 2-Column Checkout',
     title: 'Desktop 2-Column Checkout',
-    desc: 'Authentic desktop 2-column checkout frame with real-time dynamic QR, clean card at counter, live order summary, and verified merchant branding.'
+    desc: 'Desktop checkout interface preview.'
   },
   {
     url: '/assets/gateway_mobile_checkout.png?v=2',
-    badge: '📱 Mobile Instant Sheet & UPI Intent',
     title: 'Mobile Instant Sheet & UPI Intent',
-    desc: 'Native fluid mobile checkout bottom sheet with instant UPI app deep-linking (GPay, PhonePe, Paytm, CRED).'
+    desc: 'Mobile checkout interface preview.'
   },
   {
     url: '/assets/gateway_merchant_operations.png?v=2',
-    badge: '📊 Merchant Operations & Live Slots Hub',
-    title: 'Merchant Operations & Live Slots Hub',
-    desc: 'Crisp bright white operations dashboard with real-time slot allocation, floating cashier till dock, and observers status.'
+    title: 'Merchant Operations',
+    desc: 'Merchant operations interface preview.'
   },
   {
     url: '/assets/gateway_developer_dark_hub.png?v=2',
-    badge: '🌙 Developer Hub (Real Dark Mode)',
-    title: 'Developer Hub (Real Dark Mode)',
-    desc: 'Authentic obsidian real dark mode with multi-service supervisor, live host ports, and aggregate streaming terminal.'
+    title: 'Developer Hub',
+    desc: 'Developer hub interface preview.'
   },
   {
     url: '/assets/gateway_whitelabel_customizer.png?v=2',
-    badge: '🎨 White-Label Customizer & Mockup',
-    title: 'White-Label Customizer & Mockup',
-    desc: 'Live smartphone reflection with instant brand logo, custom color palette, trust seals, and conversion banners.'
+    title: 'Branding Preview',
+    desc: 'Branding customizer interface preview.'
   }
 ];
 let currentPhotoIndex = 0;
@@ -43,13 +38,16 @@ function switchGalleryPhoto(index, url, title, desc) {
   if (mainImg) {
     mainImg.style.opacity = '0.3';
     mainImg.src = url;
+    mainImg.alt = desc;
     setTimeout(() => { mainImg.style.opacity = '1'; }, 100);
   }
   if (badgeText) badgeText.textContent = title;
 
   // Update thumbnails active state
   document.querySelectorAll('.thumb-card').forEach((el, i) => {
-    el.classList.toggle('active', i === index);
+    const active = i === index;
+    el.classList.toggle('active', active);
+    el.setAttribute('aria-pressed', String(active));
   });
 }
 
@@ -59,14 +57,15 @@ function openLightbox() {
   if (modal && img) {
     img.src = photos[currentPhotoIndex].url;
     modal.classList.add('active');
+    modal.setAttribute('aria-hidden', 'false');
   }
 }
 
 function closeLightbox() {
   const modal = document.getElementById('lightboxModal');
-  if (modal) {
-    modal.classList.remove('active');
-  }
+  if (!modal) return;
+  modal.classList.remove('active');
+  modal.setAttribute('aria-hidden', 'true');
 }
 
 // --- AMOUNT MODIFIER & BUY BOX ---
@@ -74,8 +73,14 @@ function selectAmount(amt, chipEl) {
   currentAmount = Number(amt);
   updateAmountUI();
 
-  document.querySelectorAll('.chip-btn').forEach(b => b.classList.remove('active'));
-  if (chipEl) chipEl.classList.add('active');
+  document.querySelectorAll('.chip-btn').forEach(b => {
+    b.classList.remove('active');
+    b.setAttribute('aria-pressed', 'false');
+  });
+  if (chipEl) {
+    chipEl.classList.add('active');
+    chipEl.setAttribute('aria-pressed', 'true');
+  }
   const customInput = document.getElementById('customAmountInput');
   if (customInput) customInput.value = currentAmount.toFixed(2);
 }
@@ -89,7 +94,9 @@ function handleCustomAmountInput(val) {
   // Unset active chips if not exact match
   document.querySelectorAll('.chip-btn').forEach(b => {
     const chipVal = parseFloat(b.innerText.replace(/[^0-9.]/g, ''));
-    b.classList.toggle('active', chipVal === currentAmount);
+    const active = chipVal === currentAmount;
+    b.classList.toggle('active', active);
+    b.setAttribute('aria-pressed', String(active));
   });
 }
 
@@ -101,12 +108,12 @@ function updateAmountUI() {
   if (btnDisp) btnDisp.textContent = formatted;
 }
 
-// --- PURCHASE INITIATION (Using Official Universal YouPI Integration) ---
+// --- PURCHASE INITIATION (Using the Existing Checkout SDK) ---
 async function startGatewayPurchase() {
   const btn = document.getElementById('btnInitiateCheckout');
   const oldHtml = btn.innerHTML;
   btn.disabled = true;
-  btn.innerHTML = '<span>⏳ Preparing Gateway Session...</span>';
+  btn.innerHTML = '<span>Preparing demo checkout…</span>';
 
   try {
     const orderId = `COIN-ORD-${Date.now()}`;
@@ -119,7 +126,7 @@ async function startGatewayPurchase() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         price: currentAmount,
-        productName: 'YOUPI PG Enterprise Gateway Suite',
+        productName: 'UPI Flow demo wallet top-up',
         coins: Math.round(currentAmount)
       })
     });
@@ -132,14 +139,14 @@ async function startGatewayPurchase() {
       return;
     }
 
-    // 2. Launch checkout modal using official Youpi.pay() SDK
+    // 2. Launch the existing checkout UI; browser callbacks do not grant wallet credits.
     window.Youpi.pay({
       checkoutUrl: data.checkoutUrl,
       order_id: data.orderId,
       amount: currentAmount,
       currency: 'INR',
-      name: 'YOUPI Store',
-      description: 'YOUPI PG Enterprise Suite Top-Up',
+      name: 'UPI Flow Demo Wallet',
+      description: 'Local demo wallet top-up',
       successUrl: `/order-success?order_id=${encodeURIComponent(data.orderId)}&amount=${encodeURIComponent(currentAmount)}`,
       failedUrl: `/order-failed?order_id=${encodeURIComponent(data.orderId)}`,
       suspiciousUrl: `/order-suspicious?order_id=${encodeURIComponent(data.orderId)}`,
@@ -148,7 +155,7 @@ async function startGatewayPurchase() {
       handler: function(paymentResponse) {
         btn.disabled = false;
         btn.innerHTML = oldHtml;
-        showCelebrationModal(data.orderId, paymentResponse.utr || paymentResponse.paymentId || data.paymentId, currentAmount);
+        showCelebrationModal(data.orderId, paymentResponse.paymentId || data.paymentId, currentAmount);
       },
       onClose: function() {
         btn.disabled = false;
@@ -156,15 +163,16 @@ async function startGatewayPurchase() {
       }
     });
   } catch (err) {
-    alert('Error launching YOUPI Gateway: ' + err.message);
+    alert('Could not start the demo checkout. Please check that the local payment services are running.');
     btn.disabled = false;
     btn.innerHTML = oldHtml;
+    console.error('[UPI Flow Demo] Checkout initialization failed:', err);
   }
 }
 
 // --- OFFICIAL BROWSER PAYMENT EVENT LISTENERS ---
 window.addEventListener('youpi:payment:success', function(e) {
-  console.log('[YOUPI PG Event] youpi:payment:success', e.detail);
+  console.log('[UPI Flow Demo] Checkout success event received; server reconciliation is still required.', e.detail);
   const res = e.detail;
   fetch('/api/verify-payment', {
     method: 'POST',
@@ -178,25 +186,29 @@ window.addEventListener('youpi:payment:success', function(e) {
   }).then(r => r.json()).then(d => {
     if (d.coins !== undefined) {
       const el = document.getElementById('topWalletBalance');
+      const heroEl = document.getElementById('heroWalletBalance');
       if (el) el.textContent = d.coins;
+      if (heroEl) heroEl.textContent = d.coins;
     }
-  }).catch(() => {});
+  }).catch(err => {
+    console.error('[UPI Flow Demo] Unable to refresh wallet status:', err);
+  });
 });
 
 window.addEventListener('youpi:payment:failed', function(e) {
-  console.warn('[YOUPI PG Event] youpi:payment:failed', e.detail);
+  console.warn('[UPI Flow Demo] Payment failed event', e.detail);
 });
 
 window.addEventListener('youpi:payment:suspicious', function(e) {
-  console.warn('[YOUPI PG Event] youpi:payment:suspicious', e.detail);
+  console.warn('[UPI Flow Demo] Payment suspicious event', e.detail);
 });
 
 window.addEventListener('youpi:payment:expired', function(e) {
-  console.warn('[YOUPI PG Event] youpi:payment:expired', e.detail);
+  console.warn('[UPI Flow Demo] Payment expired event', e.detail);
 });
 
 window.addEventListener('youpi:payment:cancelled', function(e) {
-  console.log('[YOUPI PG Event] youpi:payment:cancelled', e.detail);
+  console.log('[UPI Flow Demo] Payment cancelled event', e.detail);
 });
 
 function showCelebrationModal(orderId, paymentId, amount) {
@@ -205,15 +217,20 @@ function showCelebrationModal(orderId, paymentId, amount) {
   const elPayment = document.getElementById('receiptPaymentId');
   const elAmount = document.getElementById('receiptAmountPaid');
 
-  if (elOrder) elOrder.textContent = orderId || 'YOUPI-ORD-LIVE';
-  if (elPayment) elPayment.textContent = paymentId || 'pay_verified';
+  if (elOrder) elOrder.textContent = orderId || 'UPI-FLOW-DEMO';
+  if (elPayment) elPayment.textContent = paymentId || 'Pending';
   if (elAmount) elAmount.textContent = '₹' + Number(amount).toFixed(2);
-  if (modal) modal.classList.add('active');
+  if (modal) {
+    modal.classList.add('active');
+    modal.setAttribute('aria-hidden', 'false');
+  }
 }
 
 function closeCelebrationModal() {
   const modal = document.getElementById('celebrationModal');
-  if (modal) modal.classList.remove('active');
+  if (!modal) return;
+  modal.classList.remove('active');
+  modal.setAttribute('aria-hidden', 'true');
 }
 
 // Keydown ESC to close modals
@@ -227,6 +244,9 @@ window.addEventListener('keydown', (e) => {
 // Initialize UI on load
 document.addEventListener('DOMContentLoaded', () => {
   updateAmountUI();
+  const balance = document.getElementById('topWalletBalance');
+  const heroBalance = document.getElementById('heroWalletBalance');
+  if (balance && heroBalance) heroBalance.textContent = balance.textContent;
 });
 if (document.readyState === 'interactive' || document.readyState === 'complete') {
   updateAmountUI();

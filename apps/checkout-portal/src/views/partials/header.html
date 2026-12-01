@@ -24,7 +24,7 @@
         </div>
       </div>
 
-      <!-- 2. AUTHENTIC YOUPI PG HEADER -->
+      <!-- Checkout header -->
       <header class="ypg-header">
         <!-- Mobile Top Drag Handle -->
         <div class="ypg-drag-handle-bar"></div>
@@ -46,14 +46,12 @@
               <img id="merchantAvatarImg" alt="Logo" style="display:none;" />
             </div>
 
-            <!-- Merchant Name & YouPI PG Verified Business Badge -->
+            <!-- Merchant name and development-status badge -->
             <div class="ypg-merchant-text-group">
               <div class="ypg-merchant-name" id="headerMerchantName">{{MERCHANT_NAME}}</div>
               <div class="ypg-trusted-badge" id="headerTrustBadge">
-                <svg class="ypg-green-shield" viewBox="0 0 24 24" fill="none">
-                  <path d="M12 2L3 6v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V6l-9-4z" fill="#10b981" />
-                  <path d="M8.5 12l2.5 2.5 5-5" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"
-                    stroke-linejoin="round" />
+                <svg class="ypg-green-shield" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <circle cx="12" cy="12" r="5" fill="#f47735" />
                 </svg>
                 <span id="headerTrustBadgeText">{{TRUST_BADGE_TEXT}}</span>
               </div>
@@ -79,7 +77,7 @@
             <circle cx="20" cy="21" r="1" />
             <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" />
           </svg>
-          <span id="subbannerText">200+ orders verified this month by {{APP_NAME}}</span>
+          <span id="subbannerText">Payment status is informational; verify settlement independently.</span>
         </div>
 
         <!-- Account Popover Menu -->

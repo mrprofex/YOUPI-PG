@@ -1,5 +1,13 @@
 # Merchant Integration & Webhook Guide
 
+> **Current integration guidance:** For a personal multi-website setup, current merchant
+> API-key requirements, server-only checkout creation, and raw-body webhook deduplication,
+> use [`WEBSITE_INTEGRATION.md`](./WEBSITE_INTEGRATION.md),
+> [`EXPRESS_INTEGRATION.md`](./EXPRESS_INTEGRATION.md), and
+> [`NEXTJS_INTEGRATION.md`](./NEXTJS_INTEGRATION.md). In this repository, the merchant
+> API key and webhook HMAC secret are separate. Do not copy older examples that use a
+> webhook secret as the payment API key or expose a secret in browser code.
+
 ## 1. Overview
 The YOUPI PG public contract is designed to be minimal and robust. Merchant systems do not need to understand queue mechanics, five-minute timers, 30-second verification windows, or multi-channel observation.
 
@@ -24,7 +32,7 @@ Webhook crash recovery queues each new dispatchable outcome in the same SQLite t
 
 ### Installation
 ```bash
-npm install @youpi/merchant-sdk
+# In this repository it is a workspace package; public npm availability is not established.
 ```
 
 ### Initialize Client
@@ -34,7 +42,8 @@ import { YoupiPaymentClient } from '@youpi/merchant-sdk';
 const client = new YoupiPaymentClient({
   apiUrl: 'https://pay.yourbusiness.com',
   merchantId: 'your-merchant-uuid',
-  webhookSecret: 'your-webhook-secret-key'
+  apiKey: 'your-merchant-api-key',
+  webhookSecret: 'your-separate-webhook-secret'
 });
 ```
 
@@ -60,19 +69,23 @@ res.redirect(payment.checkoutUrl);
 
 ### 2. Verify Signed Webhook
 ```javascript
-app.post('/api/payment/webhook', express.raw({ type: 'application/json' }), (req, res) => {
-  const signature = req.headers['x-gateway-signature']; // 'sha256=abcdef...'
+app.post('/api/payment/webhook', express.raw({ type: 'application/json' }), async (req, res) => {
+  const signature = req.headers['x-gateway-signature']; // 'sha256=...'
+  const timestamp = req.headers['x-gateway-timestamp'];
+  const deliveryId = req.headers['x-gateway-delivery-id'];
   const rawBody = req.body.toString('utf8');
 
   try {
-    const event = client.verifyWebhook(rawBody, signature);
+    const event = client.verifyWebhook(rawBody, signature, timestamp, { deliveryId });
 
     switch (event.event) {
       case 'OBSERVED_SUCCESS':
         // Alert matched. Do not fulfill. Wait for RECONCILED.
         break;
       case 'RECONCILED':
-        if (event.method === 'UPI' && event.settlementState === 'RECONCILED') {
+        if (event.method === 'UPI'
+          && event.settlementState === 'RECONCILED'
+          && await markOrderPaidIdempotently(event)) {
           unlockServiceForCustomer(event.orderId, event.metadata);
         }
         break;
@@ -80,7 +93,7 @@ app.post('/api/payment/webhook', express.raw({ type: 'application/json' }), (req
         // Hold the order. Do not fulfill.
         break;
       case 'SUCCESS':
-        // COD or counter order placed. Check event.method before treating it as paid.
+        // COD/counter outcome, not proof that UPI funds were received.
         break;
       case 'FAILED':
         // Mark order as failed, notify customer to retry
@@ -109,14 +122,15 @@ If integrating from Python, Go, PHP, or Java:
 
 ### 1. Create Payment
 - **`POST /api/v1/payments`**
-- **Headers:** `Content-Type: application/json`, `X-Merchant-Id: <UUID>`
+- **Headers:** `Content-Type: application/json`, `X-Merchant-Id: <UUID>`, `X-Merchant-Key: <merchant API key>`
 - **Payload:**
   ```json
   {
     "orderId": "ORD-12345",
     "amount": "200.00",
     "currency": "INR",
-    "returnUrl": "https://store.example.com/complete"
+    "returnUrl": "https://store.example.com/complete",
+    "metadata": { "website": "store.example.com" }
   }
   ```
 - **Response:**
@@ -125,7 +139,7 @@ If integrating from Python, Go, PHP, or Java:
     "paymentId": "...",
     "orderId": "ORD-12345",
     "amount": "200.00",
-    "status": "ACTIVE",
+    "status": "INITIATED",
     "checkoutUrl": "https://pay.yourbusiness.com/checkout/..."
   }
   ```

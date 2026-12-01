@@ -63,12 +63,21 @@ export class AdminServer {
    * }} options
    */
   constructor(options = {}) {
-    this.db = options.db || getDatabase();
-    this.apiBaseUrl = options.apiBaseUrl || process.env.PAYMENT_API_URL || process.env.BASE_PAYMENT_API_URL || 'http://localhost:6100';
-    this.merchantRepo = new MerchantRepository(this.db);
-    this.ticketRepo = new SupportTicketRepository(this.db);
+    this.db = options.db || (process.env.VERCEL ? null : getDatabase());
+    const configuredApiUrl = options.apiBaseUrl || process.env.PAYMENT_API_URL || process.env.BASE_PAYMENT_API_URL;
+    if (process.env.VERCEL && !configuredApiUrl) {
+      throw new Error('PAYMENT_API_URL must point to the separately hosted Payment API on Vercel.');
+    }
+    this.apiBaseUrl = configuredApiUrl || 'http://localhost:6100';
+    this.merchantRepo = this.db ? new MerchantRepository(this.db) : null;
+    this.ticketRepo = this.db ? new SupportTicketRepository(this.db) : null;
     this.htmlTemplatePath = path.join(__dirname, 'views', 'admin.html');
     this.template = fs.readFileSync(this.htmlTemplatePath, 'utf8');
+    this.platformTemplatePath = path.join(__dirname, 'views', 'platform.html');
+    this.platformTemplate = fs.readFileSync(this.platformTemplatePath, 'utf8');
+    this.publicTemplate = fs.readFileSync(path.join(__dirname, 'views', 'public.html'), 'utf8');
+    this.workspaceTemplate = fs.readFileSync(path.join(__dirname, 'views', 'workspace.html'), 'utf8');
+    this.docsTemplate = fs.readFileSync(path.join(__dirname, 'views', 'docs.html'), 'utf8');
   }
 
   renderHtml() {
@@ -76,8 +85,8 @@ export class AdminServer {
       this.template = fs.readFileSync(this.htmlTemplatePath, 'utf8');
     } catch {}
 
-    const appName = (process.env.DEFAULT_APP_NAME || '').trim() || 'YOUPI PG';
-    const primaryColor = (process.env.DEFAULT_PRIMARY_COLOR || '').trim() || '#2563eb';
+    const appName = (process.env.DEFAULT_APP_NAME || '').trim() || 'UPI Flow';
+    const primaryColor = (process.env.DEFAULT_PRIMARY_COLOR || '').trim() || '#f47735';
 
     let html = this.template;
     // Always use empty string '' so client fetch calls hit the merchant admin's own /api proxy!
@@ -86,7 +95,20 @@ export class AdminServer {
     html = html.replaceAll('{{API_BASE_URL}}', clientApiBase);
     html = html.replaceAll('{{APP_NAME}}', appName);
     html = html.replaceAll('{{DEFAULT_PRIMARY_COLOR}}', primaryColor);
-    return html;
+    return html.replaceAll('YOUPI PG', 'UPI Flow').replaceAll('YouPI PG', 'UPI Flow');
+  }
+
+  renderPlatformHtml(pathname) {
+    const signingUp = pathname === '/signup';
+    const values = {
+      AUTH_DOCUMENT_TITLE: signingUp ? 'Create account - UPI Flow' : 'Sign in - UPI Flow',
+      AUTH_TITLE: signingUp ? 'Create your account' : 'Welcome back',
+      AUTH_SUBTITLE: signingUp ? 'Create your UPI Flow workspace.' : 'Sign in to your UPI Flow workspace.',
+      AUTH_SUBMIT: signingUp ? 'Create account' : 'Sign in',
+      LOGIN_SELECTED: String(!signingUp),
+      REGISTER_SELECTED: String(signingUp)
+    };
+    return this.platformTemplate.replace(/\{\{([A-Z_]+)\}\}/g, (placeholder, key) => values[key] || '');
   }
 
   createServer() {
@@ -111,6 +133,34 @@ export class AdminServer {
         return;
       }
 
+      const checkoutPath = pathname === '/checkout' || pathname.startsWith('/checkout/')
+        || pathname.startsWith('/icons/') || pathname.startsWith('/css/') || pathname.startsWith('/js/')
+        || pathname === '/youpi.js' || pathname.startsWith('/sdk/');
+      if (checkoutPath) {
+        const checkoutBaseUrl = process.env.CHECKOUT_PORTAL_URL
+          || `http://127.0.0.1:${process.env.CHECKOUT_PORTAL_PORT || 7000}`;
+        const targetUrl = new URL(req.url, checkoutBaseUrl);
+        const requestClient = targetUrl.protocol === 'https:' ? https : http;
+        const proxyReq = requestClient.request({
+          hostname: targetUrl.hostname,
+          port: targetUrl.port || undefined,
+          path: `${targetUrl.pathname}${targetUrl.search}`,
+          method: req.method,
+          headers: sanitizedForwardHeaders(req, targetUrl.host)
+        }, proxyRes => {
+          res.writeHead(proxyRes.statusCode, proxyRes.headers);
+          proxyRes.pipe(res);
+        });
+        proxyReq.on('error', error => {
+          if (!res.headersSent) {
+            res.writeHead(502, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'Checkout service unavailable', details: error.message }));
+          }
+        });
+        req.pipe(proxyReq);
+        return;
+      }
+
       // Admin Tickets API: GET /api/admin/tickets
       if (pathname === '/api/admin/tickets') {
         if (!hasAdminToken(req)) {
@@ -118,9 +168,14 @@ export class AdminServer {
           res.end(JSON.stringify({ error: 'Unauthorized', code: 'AUTH_REQUIRED' }));
           return;
         }
-        const merchants = this.merchantRepo.findAll();
+        if (!this.merchantRepo || !this.ticketRepo) {
+          res.writeHead(503, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Local admin database unavailable; use the central API service.' }));
+          return;
+        }
+        const merchants = await this.merchantRepo.findAll();
         const mId = merchants[0]?.id || '00000000-0000-0000-0000-000000000001';
-        const tickets = this.ticketRepo.findTicketsByMerchant(mId);
+        const tickets = await this.ticketRepo.findTicketsByMerchant(mId);
 
         res.writeHead(200, {
           'Content-Type': 'application/json',
@@ -203,19 +258,26 @@ export class AdminServer {
       if (pathname.startsWith('/api/')) {
         const targetUrl = new URL(req.url, this.apiBaseUrl);
         const requestClient = targetUrl.protocol === 'https:' ? https : http;
-        const defaultMerchant = this.merchantRepo.getDefault ? this.merchantRepo.getDefault() : (this.merchantRepo.findById('00000000-0000-0000-0000-000000000001') || this.merchantRepo.findAll()[0]);
-        const defaultMerchantId = defaultMerchant?.id || '00000000-0000-0000-0000-000000000001';
+        const isPlatformRoute = /^\/api\/v1\/(auth|platform\/me)(\/|$)/.test(pathname);
+        let defaultMerchantId = req.headers['x-merchant-id'] || '';
+        if (!isPlatformRoute && !defaultMerchantId && this.merchantRepo) {
+          const defaultMerchant = this.merchantRepo.getDefault
+            ? await this.merchantRepo.getDefault()
+            : (await this.merchantRepo.findById('00000000-0000-0000-0000-000000000001') || (await this.merchantRepo.findAll())[0]);
+          defaultMerchantId = defaultMerchant?.id || '00000000-0000-0000-0000-000000000001';
+        }
+        const headers = {
+          ...sanitizedForwardHeaders(req, targetUrl.host),
+          'x-forwarded-host': req.headers.host || '',
+          'x-forwarded-proto': req.headers['x-forwarded-proto'] || 'http'
+        };
+        if (defaultMerchantId) headers['x-merchant-id'] = defaultMerchantId;
         const proxyReq = requestClient.request({
           hostname: targetUrl.hostname,
           port: targetUrl.port || undefined,
           path: `${targetUrl.pathname}${targetUrl.search}`,
           method: req.method,
-          headers: {
-            ...sanitizedForwardHeaders(req, targetUrl.host),
-            'x-merchant-id': req.headers['x-merchant-id'] || defaultMerchantId,
-            'x-forwarded-host': req.headers.host || '',
-            'x-forwarded-proto': req.headers['x-forwarded-proto'] || 'http'
-          }
+          headers
         }, (proxyRes) => {
           res.writeHead(proxyRes.statusCode, proxyRes.headers);
           proxyRes.pipe(res);
@@ -275,8 +337,50 @@ export class AdminServer {
         }
       }
 
-      // Dashboard View: GET / or GET /admin
-      if (pathname === '/' || pathname === '/admin') {
+      if (pathname === '/') {
+        res.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-cache',
+          ...BASE_SECURITY_HEADERS
+        });
+        res.end(this.publicTemplate);
+        return;
+      }
+
+      if (pathname === '/docs') {
+        res.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-cache',
+          ...BASE_SECURITY_HEADERS
+        });
+        res.end(this.docsTemplate);
+        return;
+      }
+
+      if (pathname === '/platform') {
+        res.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-cache',
+          ...BASE_SECURITY_HEADERS
+        });
+        res.end(this.workspaceTemplate);
+        return;
+      }
+
+      // Platform identity pages never grant operator privileges. The operator
+      // console below continues using its independent admin bearer-token guard.
+      if (['/login', '/signup', '/forgot-password', '/reset-password'].includes(pathname)) {
+        res.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-cache',
+          ...BASE_SECURITY_HEADERS
+        });
+        res.end(this.renderPlatformHtml(pathname));
+        return;
+      }
+
+      // Operator dashboard: GET /admin
+      if (pathname === '/admin') {
         const html = this.renderHtml();
         res.writeHead(200, {
           'Content-Type': 'text/html; charset=utf-8',

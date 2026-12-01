@@ -94,24 +94,24 @@ function resolveSellingModeAndMethods(body, currentBranding = {}) {
  * }} ctx
  */
 export function registerAdminRoutes(server, ctx) {
-  const resolveMerchant = (req, explicitId = null) => {
+  const resolveMerchant = async (req, explicitId = null) => {
     const targetId = explicitId || (req ? (req.query?.merchantId || req.headers?.['x-merchant-id']) : null);
     if (targetId) {
-      const found = ctx.merchantRepo.findById(targetId);
+      const found = await ctx.merchantRepo.findById(targetId);
       if (found) return found;
     }
     return ctx.merchantRepo.getDefault
-      ? ctx.merchantRepo.getDefault()
-      : (ctx.merchantRepo.findById('00000000-0000-0000-0000-000000000001') || ctx.merchantRepo.findAll()[0]);
+      ? await ctx.merchantRepo.getDefault()
+      : (await ctx.merchantRepo.findById('00000000-0000-0000-0000-000000000001') || (await ctx.merchantRepo.findAll())[0]);
   };
 
   // GET /api/v1/admin/queue
   server.get('/api/v1/admin/queue', async (req, res) => {
     const merchantId = req.query.merchantId || req.headers?.['x-merchant-id'] || '00000000-0000-0000-0000-000000000001';
-    let account = ctx.accountRepo.findActiveForMerchant(merchantId);
+    let account = await ctx.accountRepo.findActiveForMerchant(merchantId);
 
     if (!account) {
-      const allAccs = ctx.accountRepo.findByMerchantId ? ctx.accountRepo.findByMerchantId(merchantId) : [];
+      const allAccs = ctx.accountRepo.findByMerchantId ? await ctx.accountRepo.findByMerchantId(merchantId) : [];
       account = allAccs.find(a => a.isActive) || allAccs[0] || null;
     }
 
@@ -120,19 +120,19 @@ export function registerAdminRoutes(server, ctx) {
       return;
     }
 
-    let currentActive = ctx.sessionRepo.findCurrentActiveOrProcessing(account.id);
+    let currentActive = await ctx.sessionRepo.findCurrentActiveOrProcessing(account.id);
     if (!currentActive && ctx.sessionRepo.findCurrentActiveOrProcessingForMerchant) {
-      currentActive = ctx.sessionRepo.findCurrentActiveOrProcessingForMerchant(merchantId);
+      currentActive = await ctx.sessionRepo.findCurrentActiveOrProcessingForMerchant(merchantId);
       if (currentActive && currentActive.receivingAccountId !== account.id) {
         try {
-          ctx.db.execute('UPDATE payment_sessions SET receiving_account_id = ? WHERE id = ?', [account.id, currentActive.id]);
-          ctx.db.execute('UPDATE payment_receiving_accounts SET is_slot_busy = 1, current_active_session_id = ? WHERE id = ?', [currentActive.id, account.id]);
+          await ctx.db.execute('UPDATE payment_sessions SET receiving_account_id = ? WHERE id = ?', [account.id, currentActive.id]);
+          await ctx.db.execute('UPDATE payment_receiving_accounts SET is_slot_busy = 1, current_active_session_id = ? WHERE id = ?', [currentActive.id, account.id]);
           currentActive.receivingAccountId = account.id;
         } catch {}
       }
     }
 
-    const queuedSessions = ctx.sessionRepo.findQueuedSessions(account.id);
+    const queuedSessions = await ctx.sessionRepo.findQueuedSessions(account.id);
 
     HttpServer.json(res, 200, {
       receivingAccount: {
@@ -161,7 +161,7 @@ export function registerAdminRoutes(server, ctx) {
 
   // GET /api/v1/admin/observers
   server.get('/api/v1/admin/observers', async (req, res) => {
-    const devices = ctx.db.query('SELECT * FROM android_devices ORDER BY created_at DESC');
+    const devices = await ctx.db.query('SELECT * FROM android_devices ORDER BY created_at DESC');
     const now = Date.now();
 
     const androidHealth = devices.map(d => {
@@ -229,7 +229,7 @@ export function registerAdminRoutes(server, ctx) {
   server.get('/api/v1/admin/payments', async (req, res) => {
     const merchantId = req.query.merchantId || '00000000-0000-0000-0000-000000000001';
     const limit = parseInt(req.query.limit || '50', 10);
-    const payments = ctx.sessionRepo.findByMerchantId(merchantId, limit);
+    const payments = await ctx.sessionRepo.findByMerchantId(merchantId, limit);
 
     HttpServer.json(res, 200, {
       payments: payments.map(p => ({
@@ -255,7 +255,7 @@ export function registerAdminRoutes(server, ctx) {
       HttpServer.json(res, 200, { tickets: [] });
       return;
     }
-    const tickets = ctx.ticketRepo.findTicketsByMerchant(merchantId);
+    const tickets = await ctx.ticketRepo.findTicketsByMerchant(merchantId);
     HttpServer.json(res, 200, { tickets });
   });
 
@@ -265,7 +265,7 @@ export function registerAdminRoutes(server, ctx) {
       HttpServer.json(res, 404, { error: 'Ticket repo not configured' });
       return;
     }
-    const ticket = ctx.ticketRepo.updateTicketStatus(params.id, 'RESOLVED');
+    const ticket = await ctx.ticketRepo.updateTicketStatus(params.id, 'RESOLVED');
     HttpServer.json(res, 200, { success: true, ticket });
   });
 
@@ -276,7 +276,7 @@ export function registerAdminRoutes(server, ctx) {
     const operatorId = body.operatorId || 'admin-operator';
     const notes = body.notes || 'Manually reconciled by admin';
 
-    const session = ctx.sessionRepo.findById(paymentId);
+    const session = await ctx.sessionRepo.findById(paymentId);
     if (!session) {
       HttpServer.json(res, 404, { error: `Payment session not found: ${paymentId}` });
       return;
@@ -296,10 +296,10 @@ export function registerAdminRoutes(server, ctx) {
       ? PaymentStatus.RECONCILED
       : PaymentStatus.SUCCESS;
 
-    const updated = ctx.sessionRepo.transitionToTerminal(paymentId, targetStatus);
+    const updated = await ctx.sessionRepo.transitionToTerminal(paymentId, targetStatus);
 
     if (ctx.auditRepo) {
-      ctx.auditRepo.log({
+      await ctx.auditRepo.log({
         merchantId: session.merchantId,
         entityType: 'PAYMENT_SESSION',
         entityId: paymentId,
@@ -317,7 +317,7 @@ export function registerAdminRoutes(server, ctx) {
     });
 
     if (ctx.eventEmitter) {
-      ctx.eventEmitter.emit('PAYMENT.SUCCESS', {
+      await ctx.eventEmitter.emit('PAYMENT.SUCCESS', {
         paymentId: updated.id,
         orderId: session.orderId,
         merchantId: session.merchantId,
@@ -344,7 +344,7 @@ export function registerAdminRoutes(server, ctx) {
       return;
     }
 
-    const session = ctx.sessionRepo.findById(paymentId);
+    const session = await ctx.sessionRepo.findById(paymentId);
     if (!session) {
       HttpServer.json(res, 404, { error: `Payment session not found: ${paymentId}` });
       return;
@@ -361,9 +361,9 @@ export function registerAdminRoutes(server, ctx) {
       return;
     }
 
-    const updated = ctx.sessionRepo.transitionToTerminal(paymentId, PaymentStatus.SUCCESS);
+    const updated = await ctx.sessionRepo.transitionToTerminal(paymentId, PaymentStatus.SUCCESS);
 
-    ctx.auditRepo.log({
+    await ctx.auditRepo.log({
       merchantId: session.merchantId,
       entityType: 'PAYMENT_SESSION',
       entityId: paymentId,
@@ -385,7 +385,7 @@ export function registerAdminRoutes(server, ctx) {
     });
 
     if (ctx.eventEmitter) {
-      ctx.eventEmitter.emit('PAYMENT.SUCCESS', {
+      await ctx.eventEmitter.emit('PAYMENT.SUCCESS', {
         paymentId: updated.id,
         orderId: session.orderId,
         merchantId: session.merchantId,
@@ -411,15 +411,15 @@ export function registerAdminRoutes(server, ctx) {
       return;
     }
 
-    const session = ctx.sessionRepo.findById(paymentId);
+    const session = await ctx.sessionRepo.findById(paymentId);
     if (!session) {
       HttpServer.json(res, 404, { error: `Payment session not found: ${paymentId}` });
       return;
     }
 
-    const updated = ctx.sessionRepo.transitionToTerminal(paymentId, PaymentStatus.FAILED);
+    const updated = await ctx.sessionRepo.transitionToTerminal(paymentId, PaymentStatus.FAILED);
 
-    ctx.auditRepo.log({
+    await ctx.auditRepo.log({
       merchantId: session.merchantId,
       entityType: 'PAYMENT_SESSION',
       entityId: paymentId,
@@ -447,7 +447,7 @@ export function registerAdminRoutes(server, ctx) {
     });
 
     if (ctx.eventEmitter) {
-      ctx.eventEmitter.emit('PAYMENT.FAILED', {
+      await ctx.eventEmitter.emit('PAYMENT.FAILED', {
         paymentId: updated.id,
         orderId: session.orderId,
         merchantId: session.merchantId,
@@ -466,10 +466,10 @@ export function registerAdminRoutes(server, ctx) {
 
   // GET /api/v1/admin/upi-settings
   server.get('/api/v1/admin/upi-settings', async (req, res) => {
-    let merchant = resolveMerchant(req);
+    let merchant = await resolveMerchant(req);
 
-    const account = merchant ? ctx.accountRepo.findActiveForMerchant(merchant.id) : null;
-    const accounts = merchant ? ctx.accountRepo.findByMerchantId(merchant.id) : [];
+    const account = merchant ? await ctx.accountRepo.findActiveForMerchant(merchant.id) : null;
+    const accounts = merchant ? await ctx.accountRepo.findByMerchantId(merchant.id) : [];
 
     if (!account) {
       HttpServer.json(res, 200, {
@@ -494,14 +494,14 @@ export function registerAdminRoutes(server, ctx) {
 
   // GET /api/v1/admin/upi-accounts (List all merchant VPAs)
   server.get('/api/v1/admin/upi-accounts', async (req, res) => {
-    let merchant = resolveMerchant(req);
+    let merchant = await resolveMerchant(req);
 
     if (!merchant) {
       HttpServer.json(res, 404, { error: 'Merchant not found' });
       return;
     }
 
-    const accounts = ctx.accountRepo.findByMerchantId(merchant.id);
+    const accounts = await ctx.accountRepo.findByMerchantId(merchant.id);
     HttpServer.json(res, 200, {
       accounts: accounts.map(a => ({
         id: a.id,
@@ -521,7 +521,7 @@ export function registerAdminRoutes(server, ctx) {
   server.post('/api/v1/admin/upi-accounts', async (req, res) => {
     const body = await HttpServer.parseBody(req);
     const { upiId, payeeName, isActive } = body;
-    let merchant = resolveMerchant(req, body.merchantId);
+    let merchant = await resolveMerchant(req, body.merchantId);
 
     if (!merchant) {
       HttpServer.json(res, 404, { error: 'Merchant not found' });
@@ -538,10 +538,10 @@ export function registerAdminRoutes(server, ctx) {
       return;
     }
 
-    const existingAccounts = ctx.accountRepo.findByMerchantId(merchant.id);
+    const existingAccounts = await ctx.accountRepo.findByMerchantId(merchant.id);
     const shouldActivate = isActive !== undefined ? Boolean(isActive) : (existingAccounts.length === 0);
 
-    const account = ctx.accountRepo.create({
+    const account = await ctx.accountRepo.create({
       merchantId: merchant.id,
       upiId: upiId.trim(),
       payeeName: payeeName?.trim() || merchant.businessName,
@@ -549,7 +549,7 @@ export function registerAdminRoutes(server, ctx) {
       isActive: shouldActivate
     });
 
-    ctx.auditRepo.log({
+    await ctx.auditRepo.log({
       merchantId: merchant.id,
       entityType: 'PAYMENT_RECEIVING_ACCOUNT',
       entityId: account.id,
@@ -570,15 +570,15 @@ export function registerAdminRoutes(server, ctx) {
 
   // POST /api/v1/admin/upi-accounts/:id/activate (Atomically activate VPA, deactivating all others)
   server.post('/api/v1/admin/upi-accounts/:id/activate', async (req, res, params) => {
-    const account = ctx.accountRepo.findById(params.id);
+    const account = await ctx.accountRepo.findById(params.id);
     if (!account) {
       HttpServer.json(res, 404, { error: `UPI Account not found: ${params.id}` });
       return;
     }
 
-    const updated = ctx.accountRepo.activateAccount(account.merchantId, account.id);
+    const updated = await ctx.accountRepo.activateAccount(account.merchantId, account.id);
 
-    ctx.auditRepo.log({
+    await ctx.auditRepo.log({
       merchantId: account.merchantId,
       entityType: 'PAYMENT_RECEIVING_ACCOUNT',
       entityId: updated.id,
@@ -599,7 +599,7 @@ export function registerAdminRoutes(server, ctx) {
 
   // POST /api/v1/admin/upi-accounts/:id/toggle (Toggle VPA active state)
   server.post('/api/v1/admin/upi-accounts/:id/toggle', async (req, res, params) => {
-    const account = ctx.accountRepo.findById(params.id);
+    const account = await ctx.accountRepo.findById(params.id);
     if (!account) {
       HttpServer.json(res, 404, { error: `UPI Account not found: ${params.id}` });
       return;
@@ -607,12 +607,12 @@ export function registerAdminRoutes(server, ctx) {
 
     let updated;
     if (account.isActive) {
-      updated = ctx.accountRepo.deactivateAccount(account.merchantId, account.id);
+      updated = await ctx.accountRepo.deactivateAccount(account.merchantId, account.id);
     } else {
-      updated = ctx.accountRepo.activateAccount(account.merchantId, account.id);
+      updated = await ctx.accountRepo.activateAccount(account.merchantId, account.id);
     }
 
-    ctx.auditRepo.log({
+    await ctx.auditRepo.log({
       merchantId: account.merchantId,
       entityType: 'PAYMENT_RECEIVING_ACCOUNT',
       entityId: updated.id,
@@ -629,15 +629,15 @@ export function registerAdminRoutes(server, ctx) {
 
   // DELETE /api/v1/admin/upi-accounts/:id (Delete VPA)
   server.delete('/api/v1/admin/upi-accounts/:id', async (req, res, params) => {
-    const account = ctx.accountRepo.findById(params.id);
+    const account = await ctx.accountRepo.findById(params.id);
     if (!account) {
       HttpServer.json(res, 404, { error: `UPI Account not found: ${params.id}` });
       return;
     }
 
     try {
-      ctx.accountRepo.deleteAccount(account.merchantId, account.id);
-      ctx.auditRepo.log({
+      await ctx.accountRepo.deleteAccount(account.merchantId, account.id);
+      await ctx.auditRepo.log({
         merchantId: account.merchantId,
         entityType: 'PAYMENT_RECEIVING_ACCOUNT',
         entityId: account.id,
@@ -655,7 +655,7 @@ export function registerAdminRoutes(server, ctx) {
   server.post('/api/v1/admin/upi-settings', async (req, res) => {
     const body = await HttpServer.parseBody(req);
     const { upiId, payeeName, isMerchantEnabled } = body;
-    let merchant = resolveMerchant(req, body.merchantId);
+    let merchant = await resolveMerchant(req, body.merchantId);
 
     if (!merchant) {
       HttpServer.json(res, 404, { error: 'Merchant not found' });
@@ -673,14 +673,14 @@ export function registerAdminRoutes(server, ctx) {
     }
 
     const isEnabled = isMerchantEnabled !== undefined ? Boolean(isMerchantEnabled) : true;
-    const updatedAccount = ctx.accountRepo.upsertActiveForMerchant(
+    const updatedAccount = await ctx.accountRepo.upsertActiveForMerchant(
       merchant.id,
       upiId.trim(),
       payeeName?.trim() || merchant.businessName,
       isEnabled
     );
 
-    ctx.auditRepo.log({
+    await ctx.auditRepo.log({
       merchantId: merchant.id,
       entityType: 'PAYMENT_RECEIVING_ACCOUNT',
       entityId: updatedAccount.id,
@@ -707,14 +707,14 @@ export function registerAdminRoutes(server, ctx) {
 
   // GET /api/v1/admin/all-settings (Unified Settings Read)
   server.get('/api/v1/admin/all-settings', async (req, res) => {
-    let merchant = resolveMerchant(req);
+    let merchant = await resolveMerchant(req);
 
     if (!merchant) {
       HttpServer.json(res, 404, { error: 'Merchant not found' });
       return;
     }
 
-    const account = ctx.accountRepo.findActiveForMerchant(merchant.id);
+    const account = await ctx.accountRepo.findActiveForMerchant(merchant.id);
     const branding = merchant.branding || {};
     const modeResult = resolveSellingModeAndMethods({}, branding);
     const sellingMode = modeResult.sellingMode;
@@ -737,18 +737,18 @@ export function registerAdminRoutes(server, ctx) {
       privacyPolicyUrl,
       sellingMode,
       branding: {
-        appName: branding.appName || (process.env.DEFAULT_APP_NAME || '').trim() || 'YOUPI PG',
-        primaryColor: branding.primaryColor || (process.env.DEFAULT_PRIMARY_COLOR || '').trim() || '#2563eb',
+        appName: branding.appName || (process.env.DEFAULT_APP_NAME || '').trim() || 'UPI Flow',
+        primaryColor: branding.primaryColor || (process.env.DEFAULT_PRIMARY_COLOR || '').trim() || '#f47735',
         headerTheme: branding.headerTheme || 'gradient',
         logoUrl: branding.logoUrl !== undefined ? branding.logoUrl : ((process.env.DEFAULT_LOGO_URL || '').trim() || null),
-        sidebarNotice: branding.sidebarNotice || 'Fast & Secure 256-Bit Encrypted Payments',
+        sidebarNotice: branding.sidebarNotice || 'Development mode; independently verify settlement',
         subbannerText: branding.subbannerText || null,
         trustBadgeText: branding.trustBadgeText || (process.env.DEFAULT_TRUST_BADGE_TEXT || '').trim() || null,
         hideTrustBadge: Boolean(branding.hideTrustBadge),
         hideSubbanner: Boolean(branding.hideSubbanner),
         hidePoweredBy: branding.hidePoweredBy !== undefined ? Boolean(branding.hidePoweredBy) : (process.env.DEFAULT_HIDE_POWERED_BY === 'true'),
         hideTimeSavingBanner: Boolean(branding.hideTimeSavingBanner),
-        footerGuarantee: branding.footerGuarantee || (process.env.DEFAULT_FOOTER_GUARANTEE || '').trim() || `Secured by ${branding.appName || (process.env.DEFAULT_APP_NAME || '').trim() || 'YOUPI PG'} 256-Bit Encryption`,
+        footerGuarantee: branding.footerGuarantee || (process.env.DEFAULT_FOOTER_GUARANTEE || '').trim() || 'Payment status is informational and is not proof of settlement.',
         counterInstructions: branding.counterInstructions || 'Please visit the store billing counter and present this screen to the cashier.',
         cardCounterInstructions: branding.cardCounterInstructions || 'Please swipe, insert, or tap your credit or debit card on the store POS terminal at the billing desk.',
         termsUrl: branding.termsUrl || null,
@@ -764,7 +764,7 @@ export function registerAdminRoutes(server, ctx) {
   // POST /api/v1/admin/all-settings (Atomic Unified Settings Write)
   server.post('/api/v1/admin/all-settings', async (req, res) => {
     const body = await HttpServer.parseBody(req);
-    let merchant = resolveMerchant(req, body.merchantId);
+    let merchant = await resolveMerchant(req, body.merchantId);
 
     if (!merchant) {
       HttpServer.json(res, 404, { error: 'Merchant not found' });
@@ -772,13 +772,13 @@ export function registerAdminRoutes(server, ctx) {
     }
 
     // 1. Update UPI VPA if provided
-    let account = ctx.accountRepo.findActiveForMerchant(merchant.id);
+    let account = await ctx.accountRepo.findActiveForMerchant(merchant.id);
     if (body.upiId && body.upiId.trim()) {
       if (!isValidVpa(body.upiId.trim())) {
         HttpServer.json(res, 400, { error: `Invalid UPI VPA format: "${body.upiId}". Expected: username@bank` });
         return;
       }
-      account = ctx.accountRepo.upsertActiveForMerchant(merchant.id, body.upiId.trim(), body.payeeName?.trim() || body.businessName?.trim() || merchant.businessName);
+      account = await ctx.accountRepo.upsertActiveForMerchant(merchant.id, body.upiId.trim(), body.payeeName?.trim() || body.businessName?.trim() || merchant.businessName);
     }
 
     // 2. Non-Destructive Deep Merge for Branding & Merchant Properties
@@ -802,9 +802,9 @@ export function registerAdminRoutes(server, ctx) {
     const inputBranding = body.branding || {};
     const mergedBranding = { ...currentBranding };
 
-    if (inputBranding.appName !== undefined) mergedBranding.appName = inputBranding.appName.trim() || currentBranding.appName || (process.env.DEFAULT_APP_NAME || '').trim() || 'YOUPI PG';
+    if (inputBranding.appName !== undefined) mergedBranding.appName = inputBranding.appName.trim() || currentBranding.appName || (process.env.DEFAULT_APP_NAME || '').trim() || 'UPI Flow';
     if (inputBranding.logoUrl !== undefined) mergedBranding.logoUrl = inputBranding.logoUrl ? inputBranding.logoUrl.trim() : null;
-    if (inputBranding.primaryColor !== undefined) mergedBranding.primaryColor = inputBranding.primaryColor.trim() || currentBranding.primaryColor || (process.env.DEFAULT_PRIMARY_COLOR || '').trim() || '#2563eb';
+    if (inputBranding.primaryColor !== undefined) mergedBranding.primaryColor = inputBranding.primaryColor.trim() || currentBranding.primaryColor || (process.env.DEFAULT_PRIMARY_COLOR || '').trim() || '#f47735';
     if (inputBranding.sidebarNotice !== undefined) mergedBranding.sidebarNotice = inputBranding.sidebarNotice ? inputBranding.sidebarNotice.trim() : null;
     if (inputBranding.headerTheme !== undefined) mergedBranding.headerTheme = inputBranding.headerTheme || 'gradient';
     if (inputBranding.subbannerText !== undefined) mergedBranding.subbannerText = inputBranding.subbannerText ? inputBranding.subbannerText.trim() : null;
@@ -857,9 +857,9 @@ export function registerAdminRoutes(server, ctx) {
 
     updates.branding = mergedBranding;
 
-    const updated = ctx.merchantRepo.update(merchant.id, updates);
+    const updated = await ctx.merchantRepo.update(merchant.id, updates);
 
-    ctx.auditRepo.log({
+    await ctx.auditRepo.log({
       merchantId: merchant.id,
       entityType: 'MERCHANT',
       entityId: merchant.id,
@@ -890,7 +890,7 @@ export function registerAdminRoutes(server, ctx) {
 
   // GET /api/v1/admin/merchants (List all registered merchants)
   server.get('/api/v1/admin/merchants', async (req, res) => {
-    const merchants = ctx.merchantRepo.findAll();
+    const merchants = await ctx.merchantRepo.findAll();
     const list = merchants.map(m => ({
       id: m.id,
       businessName: m.businessName,
@@ -916,7 +916,7 @@ export function registerAdminRoutes(server, ctx) {
     const slugCandidate = body.slug?.trim() || businessName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     const slug = slugCandidate || `merchant-${crypto.randomBytes(4).toString('hex')}`;
 
-    const existing = ctx.merchantRepo.findBySlug(slug);
+    const existing = await ctx.merchantRepo.findBySlug(slug);
     if (existing) {
       HttpServer.json(res, 409, { error: `Merchant with slug '${slug}' already exists` });
       return;
@@ -933,7 +933,7 @@ export function registerAdminRoutes(server, ctx) {
     const rawApiKey = body.apiKey?.trim() || `yp_live_${crypto.randomBytes(16).toString('hex')}`;
     const rawWebhookSecret = body.webhookSecret?.trim() || crypto.randomBytes(32).toString('hex');
 
-    const merchant = ctx.merchantRepo.create({
+    const merchant = await ctx.merchantRepo.create({
       businessName,
       slug,
       contactEmail: body.contactEmail?.trim() || '',
@@ -946,7 +946,7 @@ export function registerAdminRoutes(server, ctx) {
     if (body.upiId || body.vpa) {
       const upiCandidate = String(body.upiId || body.vpa).trim();
       if (isValidVpa(upiCandidate)) {
-        ctx.accountRepo.create({
+        await ctx.accountRepo.create({
           merchantId: merchant.id,
           upiId: upiCandidate,
           payeeName: businessName,
@@ -972,13 +972,13 @@ export function registerAdminRoutes(server, ctx) {
 
   // POST /api/v1/admin/merchants/:id/rotate-key (Rotate API key for a merchant)
   server.post('/api/v1/admin/merchants/:id/rotate-key', async (req, res, params) => {
-    const merchant = ctx.merchantRepo.findById(params.id);
+    const merchant = await ctx.merchantRepo.findById(params.id);
     if (!merchant) {
       HttpServer.json(res, 404, { error: 'Merchant not found' });
       return;
     }
     const newApiKey = `yp_live_${crypto.randomBytes(16).toString('hex')}`;
-    ctx.merchantRepo.update(merchant.id, { apiKey: newApiKey });
+    await ctx.merchantRepo.update(merchant.id, { apiKey: newApiKey });
     HttpServer.json(res, 200, {
       merchantId: merchant.id,
       apiKey: newApiKey,
@@ -988,8 +988,8 @@ export function registerAdminRoutes(server, ctx) {
 
   // GET /api/v1/admin/merchant-settings
   server.get('/api/v1/admin/merchant-settings', async (req, res) => {
-    let merchant = req.query.merchantId ? ctx.merchantRepo.findById(req.query.merchantId) : (req.headers['x-merchant-id'] ? ctx.merchantRepo.findById(req.headers['x-merchant-id']) : null);
-    if (!merchant) merchant = ctx.merchantRepo.getDefault ? ctx.merchantRepo.getDefault() : (ctx.merchantRepo.findById('00000000-0000-0000-0000-000000000001') || ctx.merchantRepo.findAll()[0]);
+    let merchant = req.query.merchantId ? await ctx.merchantRepo.findById(req.query.merchantId) : (req.headers['x-merchant-id'] ? await ctx.merchantRepo.findById(req.headers['x-merchant-id']) : null);
+    if (!merchant) merchant = ctx.merchantRepo.getDefault ? await ctx.merchantRepo.getDefault() : (await ctx.merchantRepo.findById('00000000-0000-0000-0000-000000000001') || await ctx.merchantRepo.findAll()[0]);
 
     if (!merchant) {
       HttpServer.json(res, 404, { error: 'Merchant not found' });
@@ -1080,8 +1080,8 @@ export function registerAdminRoutes(server, ctx) {
   // POST /api/v1/admin/merchant-settings
   server.post('/api/v1/admin/merchant-settings', async (req, res) => {
     const body = await HttpServer.parseBody(req);
-    let merchant = body.merchantId ? ctx.merchantRepo.findById(body.merchantId) : (req.headers['x-merchant-id'] ? ctx.merchantRepo.findById(req.headers['x-merchant-id']) : null);
-    if (!merchant) merchant = ctx.merchantRepo.getDefault ? ctx.merchantRepo.getDefault() : (ctx.merchantRepo.findById('00000000-0000-0000-0000-000000000001') || ctx.merchantRepo.findAll()[0]);
+    let merchant = body.merchantId ? await ctx.merchantRepo.findById(body.merchantId) : (req.headers['x-merchant-id'] ? await ctx.merchantRepo.findById(req.headers['x-merchant-id']) : null);
+    if (!merchant) merchant = ctx.merchantRepo.getDefault ? await ctx.merchantRepo.getDefault() : (await ctx.merchantRepo.findById('00000000-0000-0000-0000-000000000001') || await ctx.merchantRepo.findAll()[0]);
 
     if (!merchant) {
       HttpServer.json(res, 404, { error: 'Merchant not found' });
@@ -1121,9 +1121,9 @@ export function registerAdminRoutes(server, ctx) {
       const currentBranding = merchant.branding || {};
       const mergedBranding = { ...currentBranding };
 
-      if (inputBranding.appName !== undefined) mergedBranding.appName = inputBranding.appName.trim() || currentBranding.appName || (process.env.DEFAULT_APP_NAME || '').trim() || 'YOUPI PG';
+      if (inputBranding.appName !== undefined) mergedBranding.appName = inputBranding.appName.trim() || currentBranding.appName || (process.env.DEFAULT_APP_NAME || '').trim() || 'UPI Flow';
       if (inputBranding.logoUrl !== undefined) mergedBranding.logoUrl = inputBranding.logoUrl ? inputBranding.logoUrl.trim() : null;
-      if (inputBranding.primaryColor !== undefined) mergedBranding.primaryColor = inputBranding.primaryColor.trim() || currentBranding.primaryColor || (process.env.DEFAULT_PRIMARY_COLOR || '').trim() || '#2563eb';
+      if (inputBranding.primaryColor !== undefined) mergedBranding.primaryColor = inputBranding.primaryColor.trim() || currentBranding.primaryColor || (process.env.DEFAULT_PRIMARY_COLOR || '').trim() || '#f47735';
       if (inputBranding.headerTheme !== undefined) mergedBranding.headerTheme = inputBranding.headerTheme || 'gradient';
       if (inputBranding.sidebarNotice !== undefined) mergedBranding.sidebarNotice = inputBranding.sidebarNotice ? inputBranding.sidebarNotice.trim() : null;
       if (inputBranding.subbannerText !== undefined) mergedBranding.subbannerText = inputBranding.subbannerText ? inputBranding.subbannerText.trim() : null;
@@ -1204,9 +1204,9 @@ export function registerAdminRoutes(server, ctx) {
       updates.branding = mergedBranding;
     }
 
-    const updated = ctx.merchantRepo.update(merchant.id, updates);
+    const updated = await ctx.merchantRepo.update(merchant.id, updates);
 
-    ctx.auditRepo.log({
+    await ctx.auditRepo.log({
       merchantId: merchant.id,
       entityType: 'MERCHANT',
       entityId: merchant.id,
@@ -1244,24 +1244,24 @@ export function registerAdminRoutes(server, ctx) {
   // POST /api/v1/admin/merchant-key/rotate (Generate / Rotate Secret Merchant API Key)
   server.post('/api/v1/admin/merchant-key/rotate', async (req, res) => {
     const body = await HttpServer.parseBody(req).catch(() => ({}));
-    const merchant = resolveMerchant(req, body.merchantId);
+    const merchant = await resolveMerchant(req, body.merchantId);
     if (!merchant) {
       HttpServer.json(res, 404, { error: 'Merchant not found' });
       return;
     }
 
     const rotated = typeof ctx.merchantRepo.rotateApiKey === 'function'
-      ? ctx.merchantRepo.rotateApiKey(merchant.id)
-      : (() => {
+      ? await ctx.merchantRepo.rotateApiKey(merchant.id)
+      : await (async () => {
         const newKey = `mk_live_${crypto.randomBytes(24).toString('hex')}`;
-        const updated = ctx.merchantRepo.update(merchant.id, {
+        const updated = await ctx.merchantRepo.update(merchant.id, {
           apiKey: newKey,
           branding: { ...(merchant.branding || {}), merchantApiKey: newKey }
         });
         return { ...updated, merchantKey: newKey };
       })();
 
-    ctx.auditRepo.log({
+    await ctx.auditRepo.log({
       merchantId: merchant.id,
       entityType: 'MERCHANT',
       entityId: merchant.id,
@@ -1281,7 +1281,7 @@ export function registerAdminRoutes(server, ctx) {
   // POST /api/v1/admin/webhook-secret/rotate (Generate / Rotate Webhook HMAC Signing Secret)
   server.post('/api/v1/admin/webhook-secret/rotate', async (req, res) => {
     const body = await HttpServer.parseBody(req).catch(() => ({}));
-    const merchant = resolveMerchant(req, body.merchantId);
+    const merchant = await resolveMerchant(req, body.merchantId);
     if (!merchant) {
       HttpServer.json(res, 404, { error: 'Merchant not found' });
       return;
@@ -1289,12 +1289,12 @@ export function registerAdminRoutes(server, ctx) {
 
     const newWebhookSecret = `whsec_${crypto.randomBytes(24).toString('hex')}`;
     const existingApiKey = merchant.branding?.merchantApiKey;
-    const updated = ctx.merchantRepo.update(merchant.id, {
+    const updated = await ctx.merchantRepo.update(merchant.id, {
       webhookSecret: newWebhookSecret,
       ...(existingApiKey ? { apiKey: existingApiKey } : {})
     });
 
-    ctx.auditRepo.log({
+    await ctx.auditRepo.log({
       merchantId: merchant.id,
       entityType: 'MERCHANT',
       entityId: merchant.id,
@@ -1312,8 +1312,8 @@ export function registerAdminRoutes(server, ctx) {
 
   // GET /api/v1/admin/cod-orders (List Cash on Delivery orders)
   server.get('/api/v1/admin/cod-orders', async (req, res) => {
-    let merchant = req.query.merchantId ? ctx.merchantRepo.findById(req.query.merchantId) : null;
-    if (!merchant) merchant = ctx.merchantRepo.findAll()[0];
+    let merchant = req.query.merchantId ? await ctx.merchantRepo.findById(req.query.merchantId) : null;
+    if (!merchant) merchant = await ctx.merchantRepo.findAll()[0];
 
     if (!merchant) {
       HttpServer.json(res, 404, { error: 'Merchant not found' });
@@ -1563,27 +1563,27 @@ export function registerAdminRoutes(server, ctx) {
 
     try {
       // Find all non-terminal UPI sessions (INITIATED, QUEUED, ACTIVE, PROCESSING) so they are ALL immediately expired!
-      const sessionsToExpire = ctx.db.query(`
+      const sessionsToExpire = await ctx.db.query(`
         SELECT id, receiving_account_id FROM payment_sessions
         WHERE status IN ('INITIATED', 'QUEUED', 'ACTIVE', 'PROCESSING')
           AND (merchant_id = ? OR ? = '00000000-0000-0000-0000-000000000001')
       `, [merchantId, merchantId]);
 
       for (const s of sessionsToExpire) {
-        ctx.sessionRepo.transitionToTerminal(s.id, PaymentStatus.EXPIRED);
+        await ctx.sessionRepo.transitionToTerminal(s.id, PaymentStatus.EXPIRED);
         server.broadcastSse(s.id, 'status_change', { status: PaymentStatus.EXPIRED });
         server.broadcastSse(s.id, 'state_change', { status: PaymentStatus.EXPIRED });
       }
 
       // Free all receiving account slots
-      ctx.db.execute(`
+      await ctx.db.execute(`
         UPDATE payment_receiving_accounts
         SET is_slot_busy = 0, current_active_session_id = NULL
         WHERE merchant_id = ? OR ? = '00000000-0000-0000-0000-000000000001'
       `, [merchantId, merchantId]);
 
       if (ctx.auditRepo) {
-        ctx.auditRepo.log({
+        await ctx.auditRepo.log({
           merchantId,
           entityType: 'PAYMENT_QUEUE',
           entityId: merchantId,
@@ -1610,15 +1610,16 @@ export function registerAdminRoutes(server, ctx) {
       ? `SELECT id, order_id, merchant_id, amount_paise, method, status, customer_id, created_at FROM payment_sessions WHERE status = 'ACTIVE' AND method IN ('CASH_COUNTER', 'CARD_COUNTER') AND merchant_id = ? ORDER BY created_at ASC`
       : `SELECT id, order_id, merchant_id, amount_paise, method, status, customer_id, created_at FROM payment_sessions WHERE status = 'ACTIVE' AND method IN ('CASH_COUNTER', 'CARD_COUNTER') ORDER BY created_at ASC`;
     const params = merchantId ? [merchantId] : [];
-    const rows = ctx.db.query(query, params);
+    const rows = await ctx.db.query(query, params);
 
-    const pending = rows.map(r => {
+    const pending = [];
+    for (const r of rows) {
       let customer = null;
       if (r.customer_id && ctx.customerRepo) {
-        const c = ctx.customerRepo.findById(r.customer_id);
+        const c = await ctx.customerRepo.findById(r.customer_id);
         if (c) customer = { name: c.name, mobile: c.mobileNumber };
       }
-      return {
+      pending.push({
         id: r.id,
         orderId: r.order_id,
         amount: toRupeesString(r.amount_paise),
@@ -1627,8 +1628,8 @@ export function registerAdminRoutes(server, ctx) {
         status: r.status,
         customer,
         createdAt: r.created_at
-      };
-    });
+      });
+    }
 
     HttpServer.json(res, 200, {
       count: pending.length,
@@ -1644,12 +1645,16 @@ export function registerAdminRoutes(server, ctx) {
 
   // POST /api/v1/admin/tunnel/start - Start user-dropped Cloudflare Tunnel command
   server.post('/api/v1/admin/tunnel/start', async (req, res) => {
+    if (process.env.YOUPI_DISABLE_CLOUDFLARE_TUNNEL === 'true') {
+      HttpServer.json(res, 403, { error: 'Cloudflare Tunnel is disabled by the local development launcher.' });
+      return;
+    }
     const body = await HttpServer.parseBody(req).catch(() => ({}));
     let command = body.command;
 
     if (!command || !command.trim()) {
       // Fallback to stored tunnel command in merchant branding
-      const merchant = resolveMerchant(req);
+      const merchant = await resolveMerchant(req);
       command = merchant?.branding?.cloudflareTunnelCommand;
     }
 
@@ -1660,10 +1665,10 @@ export function registerAdminRoutes(server, ctx) {
 
     try {
       // Save command in merchant branding if provided
-      const merchant = resolveMerchant(req);
+      const merchant = await resolveMerchant(req);
       if (merchant && body.command) {
         const currentBranding = merchant.branding || {};
-        ctx.merchantRepo.update(merchant.id, {
+        await ctx.merchantRepo.update(merchant.id, {
           branding: { ...currentBranding, cloudflareTunnelCommand: command.trim() }
         });
       }
@@ -1683,7 +1688,7 @@ export function registerAdminRoutes(server, ctx) {
 
   // GET /api/v1/admin/gmail/credentials
   server.get('/api/v1/admin/gmail/credentials', async (req, res) => {
-    let merchant = resolveMerchant(req, req.query?.merchantId);
+    let merchant = await resolveMerchant(req, req.query?.merchantId);
     const merchantId = merchant ? merchant.id : (req.query?.merchantId || '00000000-0000-0000-0000-000000000001');
     const branding = merchant?.branding || {};
     const gmailConfig = branding.gmailConfig || {};
@@ -1720,7 +1725,7 @@ export function registerAdminRoutes(server, ctx) {
 
   // GET /api/v1/admin/gmail/oauth/start (Pre-builds canonical Google OAuth Login URL)
   server.get('/api/v1/admin/gmail/oauth/start', async (req, res) => {
-    let merchant = resolveMerchant(req, req.query?.merchantId);
+    let merchant = await resolveMerchant(req, req.query?.merchantId);
     const branding = merchant?.branding || {};
     const gmailConfig = branding.gmailConfig || {};
 
@@ -1746,7 +1751,7 @@ export function registerAdminRoutes(server, ctx) {
   // POST /api/v1/admin/gmail/disconnect (Cleanly unlinks Google account and clears stored tokens)
   server.post('/api/v1/admin/gmail/disconnect', async (req, res) => {
     const body = await HttpServer.parseBody(req).catch(() => ({}));
-    let merchant = resolveMerchant(req, body.merchantId);
+    let merchant = await resolveMerchant(req, body.merchantId);
     const merchantId = merchant ? merchant.id : (body.merchantId || '00000000-0000-0000-0000-000000000001');
     if (!merchant) {
       HttpServer.json(res, 404, { error: 'Merchant not found' });
@@ -1772,12 +1777,12 @@ export function registerAdminRoutes(server, ctx) {
       gmailConfig: updatedGmail
     };
 
-    ctx.merchantRepo.update(merchantId, { branding: newBranding });
+    await ctx.merchantRepo.update(merchantId, { branding: newBranding });
 
     // Sync to all merchants for consistency
-    for (const m of ctx.merchantRepo.findAll()) {
+    for (const m of await ctx.merchantRepo.findAll()) {
       if (m.id !== merchantId) {
-        ctx.merchantRepo.update(m.id, {
+        await ctx.merchantRepo.update(m.id, {
           branding: { ...m.branding, gmailConfig: updatedGmail }
         });
       }
@@ -1799,7 +1804,7 @@ export function registerAdminRoutes(server, ctx) {
   // POST /api/v1/admin/gmail/credentials
   server.post('/api/v1/admin/gmail/credentials', async (req, res) => {
     const body = await HttpServer.parseBody(req).catch(() => ({}));
-    let merchant = resolveMerchant(req, body.merchantId);
+    let merchant = await resolveMerchant(req, body.merchantId);
     const merchantId = merchant ? merchant.id : (body.merchantId || '00000000-0000-0000-0000-000000000001');
     if (!merchant) {
       HttpServer.json(res, 404, { error: 'Merchant not found' });
@@ -1827,12 +1832,12 @@ export function registerAdminRoutes(server, ctx) {
       gmailConfig: updatedGmail
     };
 
-    ctx.merchantRepo.update(merchantId, { branding: newBranding });
+    await ctx.merchantRepo.update(merchantId, { branding: newBranding });
 
     // Sync to all merchants for consistency
-    for (const m of ctx.merchantRepo.findAll()) {
+    for (const m of await ctx.merchantRepo.findAll()) {
       if (m.id !== merchantId) {
-        ctx.merchantRepo.update(m.id, {
+        await ctx.merchantRepo.update(m.id, {
           branding: { ...m.branding, gmailConfig: updatedGmail }
         });
       }
@@ -1848,8 +1853,8 @@ export function registerAdminRoutes(server, ctx) {
   // POST /api/v1/admin/gmail/test
   server.post('/api/v1/admin/gmail/test', async (req, res) => {
     const body = await HttpServer.parseBody(req).catch(() => ({}));
-    let merchant = body.merchantId ? (ctx.merchantRepo ? ctx.merchantRepo.findById(body.merchantId) : null) : null;
-    if (!merchant && ctx.merchantRepo) merchant = ctx.merchantRepo.findAll()[0];
+    let merchant = body.merchantId ? (ctx.merchantRepo ? await ctx.merchantRepo.findById(body.merchantId) : null) : null;
+    if (!merchant && ctx.merchantRepo) merchant = await ctx.merchantRepo.findAll()[0];
     const merchantId = merchant ? merchant.id : (body.merchantId || '00000000-0000-0000-0000-000000000001');
     const gmailConfig = merchant?.branding?.gmailConfig || {};
 
@@ -1910,7 +1915,7 @@ export function registerAdminRoutes(server, ctx) {
       const currentGmail = currentBranding.gmailConfig || {};
       const nowIso = new Date().toISOString();
       if (merchant) {
-        ctx.merchantRepo.update(merchantId, {
+        await ctx.merchantRepo.update(merchantId, {
           branding: {
             ...currentBranding,
             gmailConfig: {
@@ -1948,7 +1953,7 @@ export function registerAdminRoutes(server, ctx) {
   // --- DEVELOPER SETTINGS: FALSE NARRATIVE DEV SWITCH (AUTO-EXPIRES AFTER 10 MINUTES) ---
   server.get('/api/v1/admin/dev/false-narrative', async (req, res) => {
     const merchantId = req.headers['x-merchant-id'] || '00000000-0000-0000-0000-000000000001';
-    const merchant = ctx.merchantRepo.findById(merchantId);
+    const merchant = await ctx.merchantRepo.findById(merchantId);
     const until = merchant?.branding?.falseNarrativeUntil;
     const isStillActive = Boolean(until && Number(until) > Date.now());
     const narrative = isStillActive ? (merchant?.branding?.falseNarrativeMode || 'GREEN').toUpperCase() : 'OFF';
@@ -1966,7 +1971,7 @@ export function registerAdminRoutes(server, ctx) {
     const body = await HttpServer.parseBody(req).catch(() => ({}));
     const { enabled, narrative, mode } = body;
     const merchantId = req.headers['x-merchant-id'] || '00000000-0000-0000-0000-000000000001';
-    const merchant = ctx.merchantRepo.findById(merchantId);
+    const merchant = await ctx.merchantRepo.findById(merchantId);
     if (!merchant) {
       HttpServer.json(res, 404, { error: 'Merchant not found' });
       return;
@@ -1983,7 +1988,7 @@ export function registerAdminRoutes(server, ctx) {
       falseNarrativeUntil,
       falseNarrativeMode
     };
-    ctx.merchantRepo.update(merchantId, { branding: newBranding });
+    await ctx.merchantRepo.update(merchantId, { branding: newBranding });
     const isStillActive = Boolean(falseNarrativeUntil && falseNarrativeUntil > Date.now());
     const remainingSeconds = isStillActive ? Math.max(0, Math.round((falseNarrativeUntil - Date.now()) / 1000)) : 0;
     HttpServer.json(res, 200, {
@@ -1998,7 +2003,7 @@ export function registerAdminRoutes(server, ctx) {
   // --- DEVELOPER SETTINGS: TEST MODE (AUTO-EXPIRES IN 10 MINUTES, DISRUPTS AUTOMATIC BANNING) ---
   server.get('/api/v1/admin/dev/test-mode', async (req, res) => {
     const merchantId = req.headers['x-merchant-id'] || '00000000-0000-0000-0000-000000000001';
-    const merchant = ctx.merchantRepo.findById(merchantId);
+    const merchant = await ctx.merchantRepo.findById(merchantId);
     const until = merchant?.branding?.testModeUntil;
     const enabledAt = merchant?.branding?.testModeEnabledAt;
     const isStillActive = Boolean(until && Number(until) > Date.now());
@@ -2016,7 +2021,7 @@ export function registerAdminRoutes(server, ctx) {
     const body = await HttpServer.parseBody(req).catch(() => ({}));
     const { enabled } = body;
     const merchantId = req.headers['x-merchant-id'] || '00000000-0000-0000-0000-000000000001';
-    const merchant = ctx.merchantRepo.findById(merchantId);
+    const merchant = await ctx.merchantRepo.findById(merchantId);
     if (!merchant) {
       HttpServer.json(res, 404, { error: 'Merchant not found' });
       return;
@@ -2032,10 +2037,10 @@ export function registerAdminRoutes(server, ctx) {
       testModeEnabledAt,
       testModeUntil
     };
-    ctx.merchantRepo.update(merchantId, { branding: newBranding });
+    await ctx.merchantRepo.update(merchantId, { branding: newBranding });
 
     if (ctx.auditRepo) {
-      ctx.auditRepo.log({
+      await ctx.auditRepo.log({
         merchantId,
         entityType: 'TEST_MODE',
         entityId: merchantId,
@@ -2063,7 +2068,7 @@ export function registerAdminRoutes(server, ctx) {
 
   server.post('/api/v1/admin/dev/test-mode/inject', async (req, res) => {
     const merchantId = req.headers['x-merchant-id'] || '00000000-0000-0000-0000-000000000001';
-    const merchant = ctx.merchantRepo.findById(merchantId);
+    const merchant = await ctx.merchantRepo.findById(merchantId);
     if (!merchant) {
       HttpServer.json(res, 404, { error: 'Merchant not found' });
       return;
@@ -2105,7 +2110,7 @@ export function registerAdminRoutes(server, ctx) {
       eventEmitter: ctx.eventEmitter
     });
 
-    const result = pipeline.process({
+    const result = await pipeline.process({
       source: body.source || 'SMS',
       rawText: rawMessage,
       sender: body.sender,
@@ -2120,7 +2125,7 @@ export function registerAdminRoutes(server, ctx) {
 
     // Record detailed audit log entry
     if (ctx.auditRepo) {
-      ctx.auditRepo.log({
+      await ctx.auditRepo.log({
         merchantId,
         entityType: 'TEST_OBSERVATION',
         entityId: result.messageId,
@@ -2148,7 +2153,7 @@ export function registerAdminRoutes(server, ctx) {
 
   server.get('/api/v1/admin/dev/test-mode/audit', async (req, res) => {
     const merchantId = req.headers['x-merchant-id'] || '00000000-0000-0000-0000-000000000001';
-    const logs = ctx.db.query(`
+    const logs = await ctx.db.query(`
       SELECT id, entity_type, entity_id, action, actor_type, details, created_at
       FROM audit_logs
       WHERE entity_type IN ('TEST_OBSERVATION', 'TEST_MODE')
@@ -2178,7 +2183,7 @@ export function registerAdminRoutes(server, ctx) {
   // =========================================================================
 
   // Helper for Simulator Endpoint Authentication (Section 28 & Acceptance Test 34)
-  function checkSimulatorAuth(req, res) {
+  async function checkSimulatorAuth(req, res) {
     const merchantId = req.headers['x-merchant-id'] || req.query?.merchantId || null;
     if (!merchantId) {
       HttpServer.json(res, 401, {
@@ -2188,7 +2193,7 @@ export function registerAdminRoutes(server, ctx) {
       return null;
     }
 
-    const merchant = ctx.merchantRepo.findById(merchantId);
+    const merchant = await ctx.merchantRepo.findById(merchantId);
     if (!merchant) {
       HttpServer.json(res, 403, {
         success: false,
@@ -2201,7 +2206,7 @@ export function registerAdminRoutes(server, ctx) {
     const authHeader = req.headers['authorization'] || '';
     const custToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : (req.headers['x-customer-session-token'] || null);
     if (custToken && ctx.customerSessionRepo) {
-      const custAuth = ctx.customerSessionRepo.findByToken(custToken);
+      const custAuth = await ctx.customerSessionRepo.findByToken(custToken);
       if (custAuth && custAuth.customer) {
         HttpServer.json(res, 403, {
           success: false,
@@ -2216,7 +2221,7 @@ export function registerAdminRoutes(server, ctx) {
 
   // 1. GET /api/v1/admin/dev/simulator/customers (Search / Select Existing Customer)
   server.get('/api/v1/admin/dev/simulator/customers', async (req, res) => {
-    const merchant = checkSimulatorAuth(req, res);
+    const merchant = await checkSimulatorAuth(req, res);
     if (!merchant) return;
 
     const q = (req.query.q || '').trim();
@@ -2233,7 +2238,7 @@ export function registerAdminRoutes(server, ctx) {
     }
     querySql += ` ORDER BY created_at DESC LIMIT 30`;
 
-    const rows = ctx.db.query(querySql, params);
+    const rows = await ctx.db.query(querySql, params);
     const customers = rows.map(r => ({
       id: r.id,
       name: r.name,
@@ -2249,16 +2254,16 @@ export function registerAdminRoutes(server, ctx) {
 
   // 2. GET /api/v1/admin/dev/simulator/customers/:id/sessions (Target Existing Payment Session)
   server.get('/api/v1/admin/dev/simulator/customers/:id/sessions', async (req, res, params) => {
-    const merchant = checkSimulatorAuth(req, res);
+    const merchant = await checkSimulatorAuth(req, res);
     if (!merchant) return;
 
-    const customer = ctx.customerRepo ? ctx.customerRepo.findById(params.id) : null;
+    const customer = ctx.customerRepo ? await ctx.customerRepo.findById(params.id) : null;
     if (!customer) {
       HttpServer.json(res, 404, { error: 'Customer not found.' });
       return;
     }
 
-    const rows = ctx.db.query(`
+    const rows = await ctx.db.query(`
       SELECT id, order_id, amount_paise, status, device_id, method, created_at, expires_at
       FROM payment_sessions
       WHERE customer_id = ?
@@ -2294,7 +2299,7 @@ export function registerAdminRoutes(server, ctx) {
 
   // 3. POST /api/v1/admin/dev/simulator/inject (Push SMS / Gmail Synthetic Observation into Real Pipeline)
   server.post('/api/v1/admin/dev/simulator/inject', async (req, res) => {
-    const merchant = checkSimulatorAuth(req, res);
+    const merchant = await checkSimulatorAuth(req, res);
     if (!merchant) return;
 
     // Developer Test Mode Compatibility (Section 27 & Acceptance Test 36)
@@ -2315,7 +2320,7 @@ export function registerAdminRoutes(server, ctx) {
     const paymentSessionId = body.paymentSessionId || body.sessionId || null;
     let targetSession = null;
     if (paymentSessionId) {
-      targetSession = ctx.sessionRepo.findById(paymentSessionId);
+      targetSession = await ctx.sessionRepo.findById(paymentSessionId);
       if (!targetSession) {
         HttpServer.json(res, 404, {
           success: false,
@@ -2372,7 +2377,7 @@ export function registerAdminRoutes(server, ctx) {
       eventEmitter: ctx.eventEmitter
     });
 
-    const pipelineResult = pipeline.process({
+    const pipelineResult = await pipeline.process({
       source,
       rawText: rawContent,
       sender: rawSender,
@@ -2390,7 +2395,7 @@ export function registerAdminRoutes(server, ctx) {
 
     // Audit Logging (Section 26 & Acceptance Test 33)
     if (ctx.auditRepo) {
-      ctx.auditRepo.log({
+      await ctx.auditRepo.log({
         merchantId: merchant.id,
         entityType: 'PAYMENT_SIMULATION',
         entityId: messageId,
@@ -2426,10 +2431,10 @@ export function registerAdminRoutes(server, ctx) {
 
   // 4. GET /api/v1/admin/dev/simulator/history (Recent Simulation Events)
   server.get('/api/v1/admin/dev/simulator/history', async (req, res) => {
-    const merchant = checkSimulatorAuth(req, res);
+    const merchant = await checkSimulatorAuth(req, res);
     if (!merchant) return;
 
-    const rows = ctx.db.query(`
+    const rows = await ctx.db.query(`
       SELECT id, entity_type, entity_id, action, actor_type, details, created_at
       FROM audit_logs
       WHERE entity_type = 'PAYMENT_SIMULATION'
@@ -2468,7 +2473,7 @@ export function registerAdminRoutes(server, ctx) {
       HttpServer.json(res, 200, { bannedUsers: [] });
       return;
     }
-    const bannedUsers = ctx.customerRepo.findAllBanned(q);
+    const bannedUsers = await ctx.customerRepo.findAllBanned(q);
     HttpServer.json(res, 200, { bannedUsers });
   });
 
@@ -2478,7 +2483,7 @@ export function registerAdminRoutes(server, ctx) {
       HttpServer.json(res, 404, { error: 'Customer repository not configured' });
       return;
     }
-    const evidence = ctx.customerRepo.getBanEvidence(params.id);
+    const evidence = await ctx.customerRepo.getBanEvidence(params.id);
     if (!evidence) {
       HttpServer.json(res, 404, { error: 'Customer not found' });
       return;
@@ -2495,18 +2500,18 @@ export function registerAdminRoutes(server, ctx) {
       return;
     }
 
-    const customer = ctx.customerRepo.findById(customerId);
+    const customer = await ctx.customerRepo.findById(customerId);
     if (!customer) {
       HttpServer.json(res, 404, { error: 'Customer not found.' });
       return;
     }
 
     const prevStatus = customer.status;
-    const updated = ctx.customerRepo.unbanCustomer(customerId);
+    const updated = await ctx.customerRepo.unbanCustomer(customerId);
 
     // Record USER_UNBANNED in Audit Log (Section 5)
     if (ctx.auditRepo) {
-      ctx.auditRepo.log({
+      await ctx.auditRepo.log({
         merchantId: req.headers['x-merchant-id'] || '00000000-0000-0000-0000-000000000001',
         entityType: 'CUSTOMER',
         entityId: customerId,
@@ -2530,7 +2535,7 @@ export function registerAdminRoutes(server, ctx) {
 
     // Also record security event for unban history
     if (ctx.customerRepo.createSecurityEvent) {
-      ctx.customerRepo.createSecurityEvent({
+      await ctx.customerRepo.createSecurityEvent({
         merchantId: req.headers['x-merchant-id'] || '00000000-0000-0000-0000-000000000001',
         customerId,
         eventType: 'USER_UNBANNED',
@@ -2558,19 +2563,19 @@ export function registerAdminRoutes(server, ctx) {
       return;
     }
 
-    const customer = ctx.customerRepo.findById(customerId);
+    const customer = await ctx.customerRepo.findById(customerId);
     if (!customer) {
       HttpServer.json(res, 404, { error: 'Customer not found.' });
       return;
     }
 
     const prevStatus = customer.status;
-    const updated = ctx.customerRepo.banCustomer(customerId, 'MANUAL_BAN', {
+    const updated = await ctx.customerRepo.banCustomer(customerId, 'MANUAL_BAN', {
       lastDevice: body.deviceInfo || 'Manual Admin Action'
     });
 
     if (ctx.auditRepo) {
-      ctx.auditRepo.log({
+      await ctx.auditRepo.log({
         merchantId: req.headers['x-merchant-id'] || '00000000-0000-0000-0000-000000000001',
         entityType: 'CUSTOMER',
         entityId: customerId,
@@ -2591,7 +2596,7 @@ export function registerAdminRoutes(server, ctx) {
     }
 
     if (ctx.customerRepo.createSecurityEvent) {
-      ctx.customerRepo.createSecurityEvent({
+      await ctx.customerRepo.createSecurityEvent({
         merchantId: req.headers['x-merchant-id'] || '00000000-0000-0000-0000-000000000001',
         customerId,
         eventType: 'MANUAL_BAN',
@@ -2609,13 +2614,13 @@ export function registerAdminRoutes(server, ctx) {
 
   // 5. GET /api/v1/admin/security/events (List All Forensic Security Events)
   server.get('/api/v1/admin/security/events', async (req, res) => {
-    const events = ctx.customerRepo ? ctx.customerRepo.getSecurityEvents(null, 100) : [];
+    const events = ctx.customerRepo ? await ctx.customerRepo.getSecurityEvents(null, 100) : [];
     HttpServer.json(res, 200, { events });
   });
 
   // 6. GET /api/v1/admin/security/history (Ban/Unban History Log)
   server.get('/api/v1/admin/security/history', async (req, res) => {
-    const logs = ctx.db.query(`
+    const logs = await ctx.db.query(`
       SELECT id, entity_type, entity_id, action, actor_type, actor_id, details, created_at
       FROM audit_logs
       WHERE action IN ('CUSTOMER_AUTOMATICALLY_BANNED', 'CUSTOMER_MANUALLY_BANNED', 'USER_UNBANNED', 'TEST_MODE_FRAUD_FLAGGED_BAN_SUPPRESSED')
@@ -2642,7 +2647,7 @@ export function registerAdminRoutes(server, ctx) {
 
   // 7. GET /api/v1/admin/customers (List active customers for manual ban selector)
   server.get('/api/v1/admin/customers', async (req, res) => {
-    const rows = ctx.db.query('SELECT id, name, email, mobile_number, status, created_at FROM customers ORDER BY created_at DESC LIMIT 100');
+    const rows = await ctx.db.query('SELECT id, name, email, mobile_number, status, created_at FROM customers ORDER BY created_at DESC LIMIT 100');
     HttpServer.json(res, 200, {
       customers: rows.map(r => ({
         id: r.id,

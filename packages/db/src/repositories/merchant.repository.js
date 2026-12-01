@@ -13,7 +13,7 @@ const GMAIL_SECRET_FIELDS = ['clientSecret', 'refreshToken', 'apiKey'];
 
 /** Serializes branding, encrypting any nested Gmail OAuth secrets and merchantApiKey. */
 function serializeBranding(branding) {
-  if (!branding || typeof branding !== 'object') return branding || '{"primaryColor":"#2563eb","appName":"YOUPI PG","logoUrl":null}';
+  if (!branding || typeof branding !== 'object') return branding || '{"primaryColor":"#f47735","appName":"UPI Flow","logoUrl":null}';
   const copy = { ...branding };
   if (copy.merchantApiKey && typeof copy.merchantApiKey === 'string') {
     copy.merchantApiKey = encryptAtRest(copy.merchantApiKey);
@@ -57,18 +57,74 @@ export class MerchantRepository {
   /**
    * Creates a new merchant record.
    */
-  create(data) {
+  create(...args) {
+    return this.db.isPostgres
+      ? this._createPostgres(...args)
+      : this._createSqlite(...args);
+  }
+
+  async _createPostgres(data) {
     const id = data.id || crypto.randomUUID();
     const branding = typeof data.branding === 'object'
       ? serializeBranding(data.branding)
-      : (data.branding || '{"primaryColor":"#2563eb","appName":"YOUPI PG","logoUrl":null}');
+      : (data.branding || '{"primaryColor":"#f47735","appName":"UPI Flow","logoUrl":null}');
     const now = new Date().toISOString();
     const rawWebhookSecret = data.webhookSecret || crypto.randomBytes(32).toString('hex');
     const apiKeyHash = data.apiKeyHash || (data.apiKey ? hashApiKey(data.apiKey) : hashApiKey(rawWebhookSecret));
+    const apiSecretHash = data.apiSecret
+      ? crypto.createHash('sha256').update(data.apiSecret).digest('hex')
+      : null;
 
     const sql = `
-      INSERT INTO merchants (id, business_name, slug, contact_email, contact_phone, webhook_url, webhook_secret, api_key_hash, branding, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO merchants (
+        id, business_name, slug, contact_email, contact_phone, webhook_url,
+        webhook_secret, api_key_hash, api_secret_hash, branding,
+        owner_user_id, website_url, status, created_at, updated_at
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `;
+
+    await this.db.executeAsync(sql, [
+      id,
+      data.businessName,
+      data.slug,
+      data.contactEmail,
+      data.contactPhone,
+      data.webhookUrl || null,
+      // Webhook HMAC key must be recoverable at signing time, so it is encrypted at rest.
+      encryptAtRest(rawWebhookSecret),
+      apiKeyHash,
+      apiSecretHash,
+      branding,
+      data.ownerUserId || null,
+      data.websiteUrl || null,
+      data.status || 'ACTIVE',
+      now,
+      now
+    ]);
+
+    return await this.findById(id);
+  }
+
+  _createSqlite(data) {
+    const id = data.id || crypto.randomUUID();
+    const branding = typeof data.branding === 'object'
+      ? serializeBranding(data.branding)
+      : (data.branding || '{"primaryColor":"#f47735","appName":"UPI Flow","logoUrl":null}');
+    const now = new Date().toISOString();
+    const rawWebhookSecret = data.webhookSecret || crypto.randomBytes(32).toString('hex');
+    const apiKeyHash = data.apiKeyHash || (data.apiKey ? hashApiKey(data.apiKey) : hashApiKey(rawWebhookSecret));
+    const apiSecretHash = data.apiSecret
+      ? crypto.createHash('sha256').update(data.apiSecret).digest('hex')
+      : null;
+
+    const sql = `
+      INSERT INTO merchants (
+        id, business_name, slug, contact_email, contact_phone, webhook_url,
+        webhook_secret, api_key_hash, api_secret_hash, branding,
+        owner_user_id, website_url, status, created_at, updated_at
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `;
 
     this.db.execute(sql, [
@@ -81,7 +137,11 @@ export class MerchantRepository {
       // Webhook HMAC key must be recoverable at signing time, so it is encrypted at rest.
       encryptAtRest(rawWebhookSecret),
       apiKeyHash,
+      apiSecretHash,
       branding,
+      data.ownerUserId || null,
+      data.websiteUrl || null,
+      data.status || 'ACTIVE',
       now,
       now
     ]);
@@ -89,34 +149,121 @@ export class MerchantRepository {
     return this.findById(id);
   }
 
-  findById(id) {
+  findById(...args) {
+    return this.db.isPostgres
+      ? this._findByIdPostgres(...args)
+      : this._findByIdSqlite(...args);
+  }
+
+  async _findByIdPostgres(id) {
+    const row = await this.db.queryOneAsync('SELECT * FROM merchants WHERE id = ?', [id]);
+    if (!row) return null;
+    return this.mapRow(row);
+  }
+
+  _findByIdSqlite(id) {
     const row = this.db.queryOne('SELECT * FROM merchants WHERE id = ?', [id]);
     if (!row) return null;
     return this.mapRow(row);
   }
 
-  findBySlug(slug) {
+  findBySlug(...args) {
+    return this.db.isPostgres
+      ? this._findBySlugPostgres(...args)
+      : this._findBySlugSqlite(...args);
+  }
+
+  async _findBySlugPostgres(slug) {
+    const row = await this.db.queryOneAsync('SELECT * FROM merchants WHERE slug = ?', [slug]);
+    if (!row) return null;
+    return this.mapRow(row);
+  }
+
+  _findBySlugSqlite(slug) {
     const row = this.db.queryOne('SELECT * FROM merchants WHERE slug = ?', [slug]);
     if (!row) return null;
     return this.mapRow(row);
   }
 
-  getDefault() {
+  getDefault(...args) {
+    return this.db.isPostgres
+      ? this._getDefaultPostgres(...args)
+      : this._getDefaultSqlite(...args);
+  }
+
+  async _getDefaultPostgres() {
+    const canonical = await this.findById('00000000-0000-0000-0000-000000000001');
+    if (canonical) return canonical;
+    const all = await this.findAll();
+    return all[0] || null;
+  }
+
+  _getDefaultSqlite() {
     const canonical = this.findById('00000000-0000-0000-0000-000000000001');
     if (canonical) return canonical;
     const all = this.findAll();
     return all[0] || null;
   }
 
-  findAll() {
-    const rows = this.db.query(`
-      SELECT * FROM merchants 
+  findAll(...args) {
+    return this.db.isPostgres
+      ? this._findAllPostgres(...args)
+      : this._findAllSqlite(...args);
+  }
+
+  async _findAllPostgres() {
+    const rows = await this.db.queryAsync(`
+      SELECT * FROM merchants
       ORDER BY CASE WHEN id = '00000000-0000-0000-0000-000000000001' THEN 0 ELSE 1 END, created_at ASC
     `);
     return rows.map(r => this.mapRow(r));
   }
 
-  update(id, updates) {
+  _findAllSqlite() {
+    const rows = this.db.query(`
+      SELECT * FROM merchants
+      ORDER BY CASE WHEN id = '00000000-0000-0000-0000-000000000001' THEN 0 ELSE 1 END, created_at ASC
+    `);
+    return rows.map(r => this.mapRow(r));
+  }
+
+  findByOwnerUserId(...args) {
+    return this.db.isPostgres
+      ? this._findByOwnerUserIdPostgres(...args)
+      : this._findByOwnerUserIdSqlite(...args);
+  }
+
+  async _findByOwnerUserIdPostgres(ownerUserId) {
+    try {
+      const rows = await this.db.queryAsync(
+        'SELECT * FROM merchants WHERE owner_user_id = ? ORDER BY created_at DESC',
+        [ownerUserId]
+      );
+      return rows.map(r => this.mapRow(r));
+    } catch {
+      return [];
+    }
+  }
+
+  _findByOwnerUserIdSqlite(ownerUserId) {
+    try {
+      const rows = this.db.query(
+        'SELECT * FROM merchants WHERE owner_user_id = ? ORDER BY created_at DESC',
+        [ownerUserId]
+      );
+      return rows.map(r => this.mapRow(r));
+    } catch {
+      return [];
+    }
+  }
+
+  update(...args) {
+    return this.db.isPostgres
+      ? this._updatePostgres(...args)
+      : this._updateSqlite(...args);
+  }
+
+  async _updatePostgres(id, updates) {
     const fields = [];
     const params = [];
 
@@ -131,6 +278,81 @@ export class MerchantRepository {
     if (updates.contactPhone !== undefined) {
       fields.push('contact_phone = ?');
       params.push(updates.contactPhone);
+    }
+    if (updates.ownerUserId !== undefined) {
+      fields.push('owner_user_id = ?');
+      params.push(updates.ownerUserId);
+    }
+    if (updates.websiteUrl !== undefined) {
+      fields.push('website_url = ?');
+      params.push(updates.websiteUrl);
+    }
+    if (updates.status !== undefined) {
+      fields.push('status = ?');
+      params.push(updates.status);
+    }
+    if (updates.webhookUrl !== undefined) {
+      fields.push('webhook_url = ?');
+      params.push(updates.webhookUrl);
+    }
+    if (updates.webhookSecret !== undefined) {
+      fields.push('webhook_secret = ?');
+      params.push(encryptAtRest(updates.webhookSecret));
+      if (updates.apiKey === undefined && updates.apiKeyHash === undefined) {
+        fields.push('api_key_hash = ?');
+        params.push(hashApiKey(updates.webhookSecret));
+      }
+    }
+    if (updates.apiKey !== undefined) {
+      fields.push('api_key_hash = ?');
+      params.push(hashApiKey(updates.apiKey));
+    } else if (updates.apiKeyHash !== undefined) {
+      fields.push('api_key_hash = ?');
+      params.push(updates.apiKeyHash);
+    }
+    if (updates.branding !== undefined) {
+      fields.push('branding = ?');
+      params.push(typeof updates.branding === 'object' ? serializeBranding(updates.branding) : updates.branding);
+    }
+
+    if (fields.length === 0) return await this.findById(id);
+
+    fields.push('updated_at = ?');
+    params.push(new Date().toISOString());
+
+    params.push(id);
+    await this.db.executeAsync(`UPDATE merchants SET ${fields.join(', ')} WHERE id = ?`, params);
+
+    return await this.findById(id);
+  }
+
+  _updateSqlite(id, updates) {
+    const fields = [];
+    const params = [];
+
+    if (updates.businessName !== undefined) {
+      fields.push('business_name = ?');
+      params.push(updates.businessName);
+    }
+    if (updates.contactEmail !== undefined) {
+      fields.push('contact_email = ?');
+      params.push(updates.contactEmail);
+    }
+    if (updates.contactPhone !== undefined) {
+      fields.push('contact_phone = ?');
+      params.push(updates.contactPhone);
+    }
+    if (updates.ownerUserId !== undefined) {
+      fields.push('owner_user_id = ?');
+      params.push(updates.ownerUserId);
+    }
+    if (updates.websiteUrl !== undefined) {
+      fields.push('website_url = ?');
+      params.push(updates.websiteUrl);
+    }
+    if (updates.status !== undefined) {
+      fields.push('status = ?');
+      params.push(updates.status);
     }
     if (updates.webhookUrl !== undefined) {
       fields.push('webhook_url = ?');
@@ -183,7 +405,31 @@ export class MerchantRepository {
   /**
    * Generates and persists a new Merchant API Key (`mk_live_<48_hex_chars>`) for the merchant.
    */
-  rotateApiKey(id) {
+  rotateApiKey(...args) {
+    return this.db.isPostgres
+      ? this._rotateApiKeyPostgres(...args)
+      : this._rotateApiKeySqlite(...args);
+  }
+
+  async _rotateApiKeyPostgres(id) {
+    const merchant = await this.findById(id);
+    if (!merchant) return null;
+    const newApiKey = `mk_live_${crypto.randomBytes(24).toString('hex')}`;
+    const updatedBranding = {
+      ...(merchant.branding || {}),
+      merchantApiKey: newApiKey
+    };
+    const updated = await this.update(id, {
+      apiKey: newApiKey,
+      branding: updatedBranding
+    });
+    return {
+      ...updated,
+      merchantKey: newApiKey
+    };
+  }
+
+  _rotateApiKeySqlite(id) {
     const merchant = this.findById(id);
     if (!merchant) return null;
     const newApiKey = `mk_live_${crypto.randomBytes(24).toString('hex')}`;
@@ -215,7 +461,11 @@ export class MerchantRepository {
       webhookSecret,
       merchantKey: branding?.merchantApiKey && row.api_key_hash === hashApiKey(branding.merchantApiKey) ? branding.merchantApiKey : '',
       apiKeyHash: row.api_key_hash || null,
+      apiSecretHash: row.api_secret_hash || null,
       branding,
+      ownerUserId: row.owner_user_id || null,
+      websiteUrl: row.website_url || null,
+      status: row.status || 'ACTIVE',
       createdAt: new Date(row.created_at),
       updatedAt: new Date(row.updated_at)
     };

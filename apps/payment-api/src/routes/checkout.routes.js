@@ -13,13 +13,37 @@ const CLOSED_CHECKOUT_STATES = [
   PaymentStatus.CANCELLED
 ];
 
+async function snapshotDeviceRepo(deviceRepo, deviceId, deviceToken) {
+  if (!deviceRepo || !deviceId || typeof deviceId !== 'string') return deviceRepo;
+
+  const device = await deviceRepo.findById(deviceId);
+  const snapshot = {
+    findById: id => id === deviceId ? device : null
+  };
+
+  if (typeof deviceRepo.verifyToken === 'function') {
+    const hasToken = typeof deviceToken === 'string' && deviceToken.trim().length > 0;
+    const tokenValid = device && hasToken
+      ? await deviceRepo.verifyToken(deviceId, deviceToken.trim())
+      : false;
+    snapshot.verifyToken = () => tokenValid;
+  }
+
+  return snapshot;
+}
+
+export async function verifyRegisteredDeviceCredentialsAsync(params) {
+  const deviceRepo = await snapshotDeviceRepo(params.deviceRepo, params.deviceId, params.deviceToken);
+  return verifyRegisteredDeviceCredentials({ ...params, deviceRepo });
+}
+
 /**
  * Validates device access to an active payment session.
  * Enforces:
  * 1. If session has no device binding yet, binds to requesting device only if it is registered and presents valid credentials.
  * 2. If session is bound to Device A, any request omitting Device A's credentials or presenting Device B receives DUPLICATE_SESSION_DETECTED (HTTP 409).
  */
-function checkSessionDeviceAccess(session, req, body = null, ctx = null) {
+async function checkSessionDeviceAccess(session, req, body = null, ctx = null) {
   // If session is already in a terminal state, allow access so terminal status can be rendered
   if (CLOSED_CHECKOUT_STATES.includes(session.status)) {
     return { allowed: true, boundDeviceId: session.deviceId, isTerminal: true };
@@ -49,7 +73,7 @@ function checkSessionDeviceAccess(session, req, body = null, ctx = null) {
   // If session does not have a device binding yet:
   if (!session.deviceId) {
     if (requestingDeviceId) {
-      const credCheck = verifyRegisteredDeviceCredentials({
+      const credCheck = await verifyRegisteredDeviceCredentialsAsync({
         deviceId: requestingDeviceId,
         deviceToken,
         deviceSignature,
@@ -73,11 +97,11 @@ function checkSessionDeviceAccess(session, req, body = null, ctx = null) {
         };
       }
       if (ctx?.deviceRepo) {
-        ctx.deviceRepo.touch(requestingDeviceId);
+        await ctx.deviceRepo.touch(requestingDeviceId);
       }
       if (ctx?.sessionRepo) {
         try {
-          ctx.sessionRepo.bindDevice(session.id, requestingDeviceId);
+          await ctx.sessionRepo.bindDevice(session.id, requestingDeviceId);
           session.deviceId = requestingDeviceId;
         } catch (err) {
           console.warn('[checkSessionDeviceAccess] bindDevice error:', err.message);
@@ -89,13 +113,18 @@ function checkSessionDeviceAccess(session, req, body = null, ctx = null) {
 
   // Session HAS a bound device:
   // Require matching deviceId AND valid cryptographic credential (token or signature).
+  const validationDeviceRepo = await snapshotDeviceRepo(
+    ctx?.deviceRepo,
+    session.deviceId || requestingDeviceId,
+    deviceToken
+  );
   const validation = validateSessionDeviceAccess({
     session,
     requestingDeviceId,
     deviceToken,
     deviceSignature,
     signaturePayload,
-    deviceRepo: ctx?.deviceRepo
+    deviceRepo: validationDeviceRepo
   });
 
   if (!validation.allowed) {
@@ -110,7 +139,7 @@ function checkSessionDeviceAccess(session, req, body = null, ctx = null) {
   }
 
   if (ctx?.deviceRepo) {
-    ctx.deviceRepo.touch(session.deviceId);
+    await ctx.deviceRepo.touch(session.deviceId);
   }
   return { allowed: true, boundDeviceId: session.deviceId };
 }
@@ -122,8 +151,8 @@ function checkSessionDeviceAccess(session, req, body = null, ctx = null) {
 function sanitizePublicBranding(raw = {}) {
   const envAppName = (process.env.DEFAULT_APP_NAME || '').trim();
   const envPrimaryColor = (process.env.DEFAULT_PRIMARY_COLOR || '').trim();
-  const defaultAppName = envAppName || 'YOUPI PG';
-  const defaultPrimaryColor = envPrimaryColor || '#2563eb';
+  const defaultAppName = envAppName || 'UPI Flow';
+  const defaultPrimaryColor = envPrimaryColor || '#f47735';
 
   // Strict explicit allowlist to prevent arbitrary internal metadata leaks (CWE-200 / OWASP A01)
   return {
@@ -187,7 +216,7 @@ export async function checkUpiServerHealth(ctx, enabledMethods = [], sellingMode
   // 0. Check False Narrative Dev Switch (Active for 10 minutes from enabling time)
   const productionLock = process.env.NODE_ENV === 'production' || process.env.YOUPI_MODE === 'production';
   try {
-    const merchant = ctx.merchantRepo?.findById ? ctx.merchantRepo.findById(merchantId) : null;
+    const merchant = ctx.merchantRepo?.findById ? await ctx.merchantRepo.findById(merchantId) : null;
     const falseNarrativeUntil = merchant?.branding?.falseNarrativeUntil;
     const falseNarrativeMode = (merchant?.branding?.falseNarrativeMode || 'GREEN').toUpperCase();
     if (!productionLock && falseNarrativeUntil && Number(falseNarrativeUntil) > Date.now()) {
@@ -241,48 +270,72 @@ export async function checkUpiServerHealth(ctx, enabledMethods = [], sellingMode
     }
   } catch (err) {}
 
+  const observerChannel = (process.env.YOUPI_OBSERVER_CHANNEL || 'DISABLED').toUpperCase();
+  const smsChannelEnabled = observerChannel === 'ALL' || observerChannel === 'SMS_ONLY';
+  const gmailChannelEnabled = observerChannel === 'ALL' || observerChannel === 'GMAIL_ONLY';
+  const hasCash = sellingMode === 'ONLINE'
+    ? enabledMethods.includes('COD')
+    : enabledMethods.includes('CASH_COUNTER');
+
+  if (!smsChannelEnabled && !gmailChannelEnabled) {
+    return {
+      status: 'ISSUES',
+      tier: 'RED',
+      label: 'Server Facing Issues',
+      isWorking: false,
+      reason: 'Both Gmail OAuth and SMS Gateway are offline or unconfigured',
+      smsHealthy: false,
+      gmailHealthy: false,
+      warning: 'It is not recommended to pay by UPI right now as the server is facing downtime. We recommend paying by cash instead.',
+      recommendedAlternative: hasCash ? 'CASH' : null
+    };
+  }
+
   let smsHealthy = false;
   let gmailHealthy = false;
   let smsReason = 'SMS gateway disconnected';
   let gmailReason = 'Gmail OAuth unconfigured';
 
   // 1. Check SMS Gateway (Android app or Google Messages)
-  try {
-    if (ctx.db) {
-      const activeAndroid = ctx.db.queryOne(`
-        SELECT id, device_name, last_heartbeat_at
-        FROM android_devices
-        WHERE is_active = 1 AND last_heartbeat_at >= datetime('now', '-5 minutes')
-        LIMIT 1
-      `);
-      if (activeAndroid) {
-        smsHealthy = true;
-        smsReason = `Android SMS Gateway Active (${activeAndroid.device_name || 'Enrolled Device'})`;
-      }
-    }
-  } catch (err) {}
-
-  if (!smsHealthy) {
+  if (smsChannelEnabled) {
     try {
-      const smsBaseUrl = process.env.SMS_OBSERVER_URL || `http://127.0.0.1:${process.env.SMS_OBSERVER_PORT || 6002}`;
-      const res = await fetch(new URL('/api/browser/status', smsBaseUrl), {
-          headers: { 'Authorization': `Bearer ${getObserverToken()}` },
-          signal: AbortSignal.timeout(800)
-        });
-      if (res.ok) {
-        const data = await res.json();
-        const isRecent = data.lastSeenAt && (Date.now() - new Date(data.lastSeenAt).getTime() < 300000);
-        if (data.isPaired === true && data.status === 'CONNECTED' && data.mode === 'BACKGROUND' && (data.isPolling === true || isRecent)) {
+      if (ctx.db) {
+        const activeAndroid = await ctx.db.queryOne(`
+          SELECT id, device_name, last_heartbeat_at
+          FROM android_devices
+          WHERE is_active = 1 AND last_heartbeat_at >= datetime('now', '-5 minutes')
+          LIMIT 1
+        `);
+        if (activeAndroid) {
           smsHealthy = true;
-          smsReason = 'Google Messages SMS Gateway active & paired';
+          smsReason = `Android SMS Gateway Active (${activeAndroid.device_name || 'Enrolled Device'})`;
         }
       }
     } catch (err) {}
+
+    if (!smsHealthy) {
+      try {
+        const smsBaseUrl = process.env.SMS_OBSERVER_URL || `http://127.0.0.1:${process.env.SMS_OBSERVER_PORT || 6002}`;
+        const res = await fetch(new URL('/api/browser/status', smsBaseUrl), {
+            headers: { 'Authorization': `Bearer ${getObserverToken()}` },
+            signal: AbortSignal.timeout(800)
+          });
+        if (res.ok) {
+          const data = await res.json();
+          const isRecent = data.lastSeenAt && (Date.now() - new Date(data.lastSeenAt).getTime() < 300000);
+          if (data.isPaired === true && data.status === 'CONNECTED' && data.mode === 'BACKGROUND' && (data.isPolling === true || isRecent)) {
+            smsHealthy = true;
+            smsReason = 'Google Messages SMS Gateway active & paired';
+          }
+        }
+      } catch (err) {}
+    }
   }
 
   // 2. Check Gmail OAuth Configuration & Active Poller
-  try {
-    const merchant = ctx.merchantRepo?.findById ? ctx.merchantRepo.findById(merchantId) : null;
+  if (gmailChannelEnabled) {
+    try {
+    const merchant = ctx.merchantRepo?.findById ? await ctx.merchantRepo.findById(merchantId) : null;
     const gmailConfig = merchant?.branding?.gmailConfig || {};
     const hasRefreshToken = Boolean(gmailConfig.refreshToken && gmailConfig.refreshToken.trim());
     const hasApiKey = Boolean(gmailConfig.apiKey && gmailConfig.apiKey.trim());
@@ -358,15 +411,12 @@ export async function checkUpiServerHealth(ctx, enabledMethods = [], sellingMode
   } catch (err) {
     gmailReason = `Gmail check error: ${err.message}`;
   }
+  }
 
   // 3-Tier Health Model:
   // Green: Both SMS + Gmail connected -> healthy
   // Yellow: Either SMS OR Gmail connected -> extra processing time
   // Red: Neither connected -> server facing issues
-  const hasCash = sellingMode === 'ONLINE'
-    ? enabledMethods.includes('COD')
-    : enabledMethods.includes('CASH_COUNTER');
-
   if (smsHealthy && gmailHealthy) {
     return {
       status: 'WORKING',
@@ -411,18 +461,18 @@ export async function checkUpiServerHealth(ctx, enabledMethods = [], sellingMode
 export function registerCheckoutRoutes(server, ctx) {
   // GET /api/v1/checkout/:id/state
   server.get('/api/v1/checkout/:id/state', async (req, res, params) => {
-    const session = ctx.sessionRepo.findById(params.id);
+    const session = await ctx.sessionRepo.findById(params.id);
     if (!session) {
       HttpServer.json(res, 404, { error: `Checkout session not found: ${params.id}` });
       return;
     }
 
     // Server-side Ban & Fraud Enforcement
-    const isCustomerBanned = session.customerId && ctx.customerRepo && ctx.customerRepo.isBanned(session.customerId);
+    const isCustomerBanned = session.customerId && ctx.customerRepo && await ctx.customerRepo.isBanned(session.customerId);
     const isSessionBlocked = session.status === 'BLOCKED' || (session.metadata?.banReason === 'FRAUDULENT_PAYMENT_INJECTION');
 
     if (isCustomerBanned || isSessionBlocked) {
-      const cust = session.customerId ? ctx.customerRepo.findById(session.customerId) : null;
+      const cust = session.customerId ? await ctx.customerRepo.findById(session.customerId) : null;
       HttpServer.json(res, 200, {
         id: session.id,
         orderId: session.orderId,
@@ -445,24 +495,24 @@ export function registerCheckoutRoutes(server, ctx) {
     // Authoritative Server-Side Expiration Enforcer
     const now = Date.now();
     if (session.status === PaymentStatus.ACTIVE && session.expiresAt && session.expiresAt.getTime() <= now) {
-      ctx.sessionRepo.transitionToTerminal(session.id, PaymentStatus.EXPIRED);
+      await ctx.sessionRepo.transitionToTerminal(session.id, PaymentStatus.EXPIRED);
       session.status = PaymentStatus.EXPIRED;
       if (session.receivingAccountId) {
-        ctx.queueEngine.promoteNext(session.receivingAccountId);
+        await ctx.queueEngine.promoteNext(session.receivingAccountId);
       }
       server.broadcastSse(session.id, 'status_change', { status: PaymentStatus.EXPIRED });
     } else if (session.status === PaymentStatus.PROCESSING && session.processingExpiresAt && session.processingExpiresAt.getTime() <= now) {
-      ctx.sessionRepo.transitionToTerminal(session.id, PaymentStatus.FAILED);
+      await ctx.sessionRepo.transitionToTerminal(session.id, PaymentStatus.FAILED);
       session.status = PaymentStatus.FAILED;
       if (session.receivingAccountId) {
-        ctx.queueEngine.promoteNext(session.receivingAccountId);
+        await ctx.queueEngine.promoteNext(session.receivingAccountId);
       }
       server.broadcastSse(session.id, 'status_change', { status: PaymentStatus.FAILED });
     }
 
     // Terminal session handling: if session is terminal, return terminal state directly (CASE 4)
     if ([PaymentStatus.SUCCESS, PaymentStatus.OBSERVED_SUCCESS, PaymentStatus.RECONCILED, PaymentStatus.MANUAL_REVIEW, PaymentStatus.FAILED, PaymentStatus.EXPIRED, PaymentStatus.CANCELLED].includes(session.status)) {
-      const merchant = ctx.merchantRepo.findById(session.merchantId);
+      const merchant = await ctx.merchantRepo.findById(session.merchantId);
       const branding = sanitizePublicBranding(merchant?.branding || {});
       HttpServer.json(res, 200, {
         id: session.id,
@@ -491,23 +541,23 @@ export function registerCheckoutRoutes(server, ctx) {
     }
 
     // Device-level session binding validation (Section 8 & 9)
-    const deviceAccess = checkSessionDeviceAccess(session, req, null, ctx);
+    const deviceAccess = await checkSessionDeviceAccess(session, req, null, ctx);
     if (!deviceAccess.allowed) {
       HttpServer.json(res, deviceAccess.statusCode || 409, deviceAccess.body);
       return;
     }
 
-    const merchant = ctx.merchantRepo.findById(session.merchantId);
+    const merchant = await ctx.merchantRepo.findById(session.merchantId);
     const snapshot = session.metadata?.receivingAccountSnapshot;
     let receivingAccount = session.receivingAccountId
-      ? ctx.accountRepo.findById(session.receivingAccountId)
+      ? await ctx.accountRepo.findById(session.receivingAccountId)
       : null;
 
     if (!receivingAccount && snapshot?.id) {
-      receivingAccount = ctx.accountRepo.findById(snapshot.id);
+      receivingAccount = await ctx.accountRepo.findById(snapshot.id);
     }
     if (!receivingAccount && [PaymentMethod.UPI, PaymentMethod.MANUAL_UPI].includes(session.method)) {
-      receivingAccount = ctx.accountRepo.findActiveForMerchant(session.merchantId);
+      receivingAccount = await ctx.accountRepo.findActiveForMerchant(session.merchantId);
     }
 
     // Invariant: Prefer immutable session snapshot VPA to prevent live VPA mutations from altering open checkout sessions (Issue #27)
@@ -524,7 +574,7 @@ export function registerCheckoutRoutes(server, ctx) {
     } else if (session.status === PaymentStatus.PROCESSING && session.processingExpiresAt) {
       timeRemainingSeconds = Math.max(0, Math.ceil((session.processingExpiresAt.getTime() - now) / 1000));
     } else if (session.status === PaymentStatus.QUEUED) {
-      timeRemainingSeconds = ctx.queueEngine.calculateEstimatedWaitSeconds(
+      timeRemainingSeconds = await ctx.queueEngine.calculateEstimatedWaitSeconds(
         session.receivingAccountId,
         session.queuePosition
       );
@@ -584,13 +634,13 @@ export function registerCheckoutRoutes(server, ctx) {
     //   - the co-located checkout renderer,
     //   - the customer themselves, presenting their own customer session token.
     // An anonymous holder of a payment id must not receive name/email/phone.
-    const isOwnerCaller = isPaymentOwner(req, session, ctx) || isInternalServiceRequest(req);
-    const tokenAuth = (bearerToken && ctx.customerSessionRepo) ? ctx.customerSessionRepo.findByToken(bearerToken) : null;
+    const isOwnerCaller = await isPaymentOwner(req, session, ctx) || isInternalServiceRequest(req);
+    const tokenAuth = (bearerToken && ctx.customerSessionRepo) ? await ctx.customerSessionRepo.findByToken(bearerToken) : null;
     const isSelfCaller = Boolean(tokenAuth?.customer && session.customerId && tokenAuth.customer.id === session.customerId);
 
     let customer = null;
     if (session.customerId && ctx.customerRepo && (isOwnerCaller || isSelfCaller)) {
-      const c = ctx.customerRepo.findById(session.customerId);
+      const c = await ctx.customerRepo.findById(session.customerId);
       if (c) {
         customer = {
           id: c.id,
@@ -622,7 +672,7 @@ export function registerCheckoutRoutes(server, ctx) {
     let hasActiveSessionConflict = false;
     let conflictingSession = null;
     const conflictingActive = ctx.sessionRepo.findConflictingActiveSession
-      ? ctx.sessionRepo.findConflictingActiveSession({
+      ? await ctx.sessionRepo.findConflictingActiveSession({
           customerId: session.customerId,
           deviceId: requestingDeviceId || session.deviceId || null,
           excludeSessionId: session.id
@@ -734,7 +784,7 @@ export function registerCheckoutRoutes(server, ctx) {
       ((req.headers['authorization'] || '').startsWith('Bearer ') ? req.headers['authorization'].slice(7).trim() : null);
     const { customerId } = body;
 
-    const session = ctx.sessionRepo.findById(params.id);
+    const session = await ctx.sessionRepo.findById(params.id);
     if (!session) {
       HttpServer.json(res, 404, { error: `Payment session not found: ${params.id}` });
       return;
@@ -758,7 +808,7 @@ export function registerCheckoutRoutes(server, ctx) {
       return;
     }
 
-    const authContext = ctx.customerSessionRepo.findByToken(token.trim());
+    const authContext = await ctx.customerSessionRepo.findByToken(token.trim());
     if (!authContext || !authContext.customer) {
       HttpServer.json(res, 401, {
         error: 'Invalid or expired customer session token.',
@@ -777,13 +827,13 @@ export function registerCheckoutRoutes(server, ctx) {
     }
 
     // Device-level session binding validation
-    const deviceAccess = checkSessionDeviceAccess(session, req, body, ctx);
+    const deviceAccess = await checkSessionDeviceAccess(session, req, body, ctx);
     if (!deviceAccess.allowed) {
       HttpServer.json(res, deviceAccess.statusCode || 409, deviceAccess.body);
       return;
     }
     if (deviceAccess.boundDeviceId && ctx.deviceRepo) {
-      try { ctx.deviceRepo.associateCustomer(deviceAccess.boundDeviceId, customer.id); } catch {}
+      try { await ctx.deviceRepo.associateCustomer(deviceAccess.boundDeviceId, customer.id); } catch {}
     }
 
     if (session.customerId && session.customerId !== customer.id) {
@@ -795,7 +845,7 @@ export function registerCheckoutRoutes(server, ctx) {
 
     // Check for active customer session conflict
     const otherActive = ctx.sessionRepo.findActiveForCustomer
-      ? ctx.sessionRepo.findActiveForCustomer(customer.id, params.id)
+      ? await ctx.sessionRepo.findActiveForCustomer(customer.id, params.id)
       : null;
 
     let hasActiveSessionConflict = false;
@@ -834,7 +884,7 @@ export function registerCheckoutRoutes(server, ctx) {
     }
 
     // Bind customer to payment session
-    ctx.db.execute(`
+    await ctx.db.execute(`
       UPDATE payment_sessions
       SET customer_id = ?, updated_at = ?
       WHERE id = ?
@@ -872,9 +922,9 @@ export function registerCheckoutRoutes(server, ctx) {
     let queueResult = { status: session.status, queuePosition: session.queuePosition, expiresAt: session.expiresAt };
     const targetAccountId = session.receivingAccountId || ctx.accountRepo?.findActiveForMerchant(session.merchantId)?.id || session.metadata?.receivingAccountSnapshot?.id;
     if (!hasActiveSessionConflict && session.status === PaymentStatus.INITIATED && targetAccountId) {
-      queueResult = ctx.queueEngine.enqueueOrActivate(session.id, targetAccountId, ctx.timingEngine?.activeDurationMs || 300000);
+      queueResult = await ctx.queueEngine.enqueueOrActivate(session.id, targetAccountId, ctx.timingEngine?.activeDurationMs || 300000);
       if (queueResult.expiresAt) {
-        ctx.timingEngine.startActiveTimer(session.id, queueResult.expiresAt);
+        await ctx.timingEngine.startActiveTimer(session.id, queueResult.expiresAt);
       }
       server.broadcastSse(session.id, 'status_change', {
         status: queueResult.status,
@@ -890,7 +940,7 @@ export function registerCheckoutRoutes(server, ctx) {
     }
 
     if (ctx.auditRepo) {
-      ctx.auditRepo.log({
+      await ctx.auditRepo.log({
         merchantId: session.merchantId,
         entityType: 'PAYMENT_SESSION',
         entityId: session.id,
@@ -921,13 +971,13 @@ export function registerCheckoutRoutes(server, ctx) {
 
   // POST /api/v1/checkout/:id/retry-new-payment - Cancels previous abandoned active session and activates new payment
   server.post('/api/v1/checkout/:id/retry-new-payment', async (req, res, params) => {
-    const session = ctx.sessionRepo.findById(params.id);
+    const session = await ctx.sessionRepo.findById(params.id);
     if (!session) {
       HttpServer.json(res, 404, { error: `Payment session not found: ${params.id}` });
       return;
     }
 
-    const deviceAccess = checkSessionDeviceAccess(session, req, null, ctx);
+    const deviceAccess = await checkSessionDeviceAccess(session, req, null, ctx);
     if (!deviceAccess.allowed) {
       HttpServer.json(res, deviceAccess.statusCode || 409, deviceAccess.body);
       return;
@@ -950,7 +1000,7 @@ export function registerCheckoutRoutes(server, ctx) {
     const requestingDeviceId = req.headers['x-device-id'] || session.deviceId || null;
 
     // Never cancel a session that is in PROCESSING (in-flight bank verification).
-    const processingConflict = ctx.db.query(`
+    const processingConflict = await ctx.db.query(`
       SELECT id FROM payment_sessions
       WHERE id != ? AND status = 'PROCESSING'
         AND (
@@ -967,7 +1017,7 @@ export function registerCheckoutRoutes(server, ctx) {
     }
 
     // Find all conflicting active/queued sessions for this customer OR device
-    const conflicting = ctx.db.query(`
+    const conflicting = await ctx.db.query(`
       SELECT id, receiving_account_id, status FROM payment_sessions
       WHERE id != ? AND status IN ('ACTIVE', 'QUEUED')
         AND (
@@ -977,14 +1027,14 @@ export function registerCheckoutRoutes(server, ctx) {
     `, [session.id, customerId, customerId, requestingDeviceId, requestingDeviceId]);
 
     for (const c of conflicting) {
-      ctx.sessionRepo.transitionToTerminal(c.id, PaymentStatus.CANCELLED, {
+      await ctx.sessionRepo.transitionToTerminal(c.id, PaymentStatus.CANCELLED, {
         reason: 'USER_RETRY_NEW_PAYMENT',
         replacedBySessionId: session.id
       });
       if (ctx.timingEngine) {
-        ctx.timingEngine.cancelActiveTimer(c.id);
+        await ctx.timingEngine.cancelActiveTimer(c.id);
         if (typeof ctx.timingEngine.clearTimers === 'function') {
-          ctx.timingEngine.clearTimers(c.id);
+          await ctx.timingEngine.clearTimers(c.id);
         }
       }
       server.broadcastSse(c.id, 'status_change', {
@@ -994,22 +1044,22 @@ export function registerCheckoutRoutes(server, ctx) {
     }
 
     // Target receiving account
-    const activeMerchantAcc = ctx.accountRepo ? ctx.accountRepo.findActiveForMerchant(session.merchantId) : null;
+    const activeMerchantAcc = ctx.accountRepo ? await ctx.accountRepo.findActiveForMerchant(session.merchantId) : null;
     const targetAccountId = activeMerchantAcc?.id ||
       session.receivingAccountId ||
       session.metadata?.receivingAccountSnapshot?.id;
 
     if (targetAccountId && session.receivingAccountId !== targetAccountId) {
-      ctx.db.execute('UPDATE payment_sessions SET receiving_account_id = ? WHERE id = ?', [targetAccountId, session.id]);
+      await ctx.db.execute('UPDATE payment_sessions SET receiving_account_id = ? WHERE id = ?', [targetAccountId, session.id]);
       session.receivingAccountId = targetAccountId;
     }
 
     // Now activate current session immediately on the newly freed slot
     let queueResult = { status: session.status, queuePosition: session.queuePosition, expiresAt: session.expiresAt };
     if (targetAccountId) {
-      queueResult = ctx.queueEngine.enqueueOrActivate(session.id, targetAccountId, ctx.timingEngine?.activeDurationMs || 300000);
+      queueResult = await ctx.queueEngine.enqueueOrActivate(session.id, targetAccountId, ctx.timingEngine?.activeDurationMs || 300000);
       if (queueResult.expiresAt) {
-        ctx.timingEngine.startActiveTimer(session.id, queueResult.expiresAt);
+        await ctx.timingEngine.startActiveTimer(session.id, queueResult.expiresAt);
       }
       server.broadcastSse(session.id, 'status_change', {
         status: queueResult.status,
@@ -1022,10 +1072,10 @@ export function registerCheckoutRoutes(server, ctx) {
         orderId: session.orderId,
         amountPaise: session.amountPaise ? session.amountPaise.toString() : '0'
       });
-      ctx.sessionRepo.reindexQueue(targetAccountId);
+      await ctx.sessionRepo.reindexQueue(targetAccountId);
     }
 
-    const updated = ctx.sessionRepo.findById(session.id);
+    const updated = await ctx.sessionRepo.findById(session.id);
     HttpServer.json(res, 200, {
       success: true,
       paymentId: updated.id,
@@ -1039,7 +1089,7 @@ export function registerCheckoutRoutes(server, ctx) {
   // Manual UTR is a customer claim for independent review, never a payment confirmation.
   server.post('/api/v1/checkout/:id/manual-utr', async (req, res, params) => {
     const body = await HttpServer.parseBody(req).catch(() => ({}));
-    const session = ctx.sessionRepo.findById(params.id);
+    const session = await ctx.sessionRepo.findById(params.id);
     if (!session) {
       HttpServer.json(res, 404, { error: 'Payment session not found.' });
       return;
@@ -1052,7 +1102,7 @@ export function registerCheckoutRoutes(server, ctx) {
       HttpServer.json(res, 409, { error: 'This checkout is no longer accepting a transaction reference.' });
       return;
     }
-    const deviceAccess = checkSessionDeviceAccess(session, req, body, ctx);
+    const deviceAccess = await checkSessionDeviceAccess(session, req, body, ctx);
     if (!deviceAccess.allowed) {
       HttpServer.json(res, deviceAccess.statusCode || 409, deviceAccess.body);
       return;
@@ -1063,7 +1113,7 @@ export function registerCheckoutRoutes(server, ctx) {
       return;
     }
     try {
-      const updated = ctx.sessionRepo.submitManualUtr(session.id, utr);
+      const updated = await ctx.sessionRepo.submitManualUtr(session.id, utr);
       if (updated.status === PaymentStatus.MANUAL_REVIEW && session.status !== PaymentStatus.MANUAL_REVIEW) {
         ctx.eventEmitter?.emit('PAYMENT.MANUAL_REVIEW', {
           paymentId: updated.id,
@@ -1097,7 +1147,7 @@ export function registerCheckoutRoutes(server, ctx) {
 
   // POST /api/v1/checkout/:id/payment-done
   server.post('/api/v1/checkout/:id/payment-done', async (req, res, params) => {
-    const session = ctx.sessionRepo.findById(params.id);
+    const session = await ctx.sessionRepo.findById(params.id);
     if (!session) {
       HttpServer.json(res, 404, { error: `Payment session not found: ${params.id}` });
       return;
@@ -1108,7 +1158,7 @@ export function registerCheckoutRoutes(server, ctx) {
       return;
     }
 
-    const deviceAccess = checkSessionDeviceAccess(session, req, null, ctx);
+    const deviceAccess = await checkSessionDeviceAccess(session, req, null, ctx);
     if (!deviceAccess.allowed) {
       HttpServer.json(res, deviceAccess.statusCode || 409, deviceAccess.body);
       return;
@@ -1125,9 +1175,9 @@ export function registerCheckoutRoutes(server, ctx) {
 
     const now = Date.now();
     if (session.status === PaymentStatus.ACTIVE && session.expiresAt && session.expiresAt.getTime() <= now) {
-      ctx.sessionRepo.transitionToTerminal(session.id, PaymentStatus.EXPIRED);
+      await ctx.sessionRepo.transitionToTerminal(session.id, PaymentStatus.EXPIRED);
       if (session.receivingAccountId) {
-        ctx.queueEngine.promoteNext(session.receivingAccountId);
+        await ctx.queueEngine.promoteNext(session.receivingAccountId);
       }
       server.broadcastSse(session.id, 'status_change', { status: PaymentStatus.EXPIRED });
       HttpServer.json(res, 400, {
@@ -1143,7 +1193,7 @@ export function registerCheckoutRoutes(server, ctx) {
       return;
     }
 
-    const updated = ctx.timingEngine.handlePaymentDone(params.id);
+    const updated = await ctx.timingEngine.handlePaymentDone(params.id);
 
     // Broadcast SSE update
     server.broadcastSse(params.id, 'status_change', {
@@ -1166,7 +1216,7 @@ export function registerCheckoutRoutes(server, ctx) {
 
   // POST /api/v1/checkout/:id/cancel
   server.post('/api/v1/checkout/:id/cancel', async (req, res, params) => {
-    const session = ctx.sessionRepo.findById(params.id);
+    const session = await ctx.sessionRepo.findById(params.id);
     if (!session) {
       HttpServer.json(res, 404, { error: `Payment session not found: ${params.id}` });
       return;
@@ -1191,13 +1241,13 @@ export function registerCheckoutRoutes(server, ctx) {
     // Cancelling releases the merchant's scarce UPI slot and ends a live payment, so it is
     // subject to the same device-binding check as the other state-changing checkout actions.
     // Without this, anyone holding a payment id could grief an in-flight checkout.
-    const deviceAccess = checkSessionDeviceAccess(session, req, null, ctx);
+    const deviceAccess = await checkSessionDeviceAccess(session, req, null, ctx);
     if (!deviceAccess.allowed) {
       HttpServer.json(res, deviceAccess.statusCode || 409, deviceAccess.body);
       return;
     }
 
-    const updated = ctx.timingEngine.handleCancel(params.id);
+    const updated = await ctx.timingEngine.handleCancel(params.id);
 
     server.broadcastSse(params.id, 'status_change', {
       status: PaymentStatus.CANCELLED
@@ -1214,13 +1264,13 @@ export function registerCheckoutRoutes(server, ctx) {
     const body = await HttpServer.parseBody(req);
     const { method } = body;
 
-    const session = ctx.sessionRepo.findById(params.id);
+    const session = await ctx.sessionRepo.findById(params.id);
     if (!session) {
       HttpServer.json(res, 404, { error: `Payment session not found: ${params.id}` });
       return;
     }
 
-    const deviceAccess = checkSessionDeviceAccess(session, req, body, ctx);
+    const deviceAccess = await checkSessionDeviceAccess(session, req, body, ctx);
     if (!deviceAccess.allowed) {
       HttpServer.json(res, deviceAccess.statusCode || 409, deviceAccess.body);
       return;
@@ -1246,7 +1296,7 @@ export function registerCheckoutRoutes(server, ctx) {
       return;
     }
 
-    const merchant = ctx.merchantRepo.findById(session.merchantId);
+    const merchant = await ctx.merchantRepo.findById(session.merchantId);
     const merchantBranding = merchant?.branding || {};
     const isCounterRequested = method === PaymentMethod.CASH_COUNTER || method === PaymentMethod.CARD_COUNTER;
     let sellingMode = merchantBranding.sellingMode || (isCounterRequested ? 'OFFLINE' : 'ONLINE');
@@ -1288,7 +1338,7 @@ export function registerCheckoutRoutes(server, ctx) {
       }
 
       if (ctx.timingEngine) {
-        ctx.timingEngine.cancelActiveTimer(session.id);
+        await ctx.timingEngine.cancelActiveTimer(session.id);
       }
 
       if (isCod) {
@@ -1304,7 +1354,7 @@ export function registerCheckoutRoutes(server, ctx) {
 
         // Start parallel 5-minute timer in timingEngine
         if (ctx.timingEngine) {
-          ctx.timingEngine.startActiveTimer(session.id, newExpiresAt);
+          await ctx.timingEngine.startActiveTimer(session.id, newExpiresAt);
         }
         timeRemainingSeconds = 300;
       } else {
@@ -1320,13 +1370,13 @@ export function registerCheckoutRoutes(server, ctx) {
       // Switching back to UPI:
       // Cancel any running parallel COD timer
       if (ctx.timingEngine) {
-        ctx.timingEngine.cancelActiveTimer(session.id);
+        await ctx.timingEngine.cancelActiveTimer(session.id);
       }
 
       // Re-resolve active receiving account and enqueue/activate into UPI queue
-      const receivingAccount = ctx.accountRepo.findActiveForMerchant(session.merchantId);
+      const receivingAccount = await ctx.accountRepo.findActiveForMerchant(session.merchantId);
       if (receivingAccount) {
-        const queueResult = ctx.queueEngine.enqueueOrActivate(session.id, receivingAccount.id);
+        const queueResult = await ctx.queueEngine.enqueueOrActivate(session.id, receivingAccount.id);
         updates += `, receiving_account_id = ?, status = ?, queue_position = ?, expires_at = ?`;
         updateParams.push(
           receivingAccount.id,
@@ -1340,7 +1390,7 @@ export function registerCheckoutRoutes(server, ctx) {
         session.expiresAt = queueResult.expiresAt;
 
         if (queueResult.expiresAt && ctx.timingEngine && queueResult.status === PaymentStatus.ACTIVE) {
-          ctx.timingEngine.startActiveTimer(session.id, queueResult.expiresAt);
+          await ctx.timingEngine.startActiveTimer(session.id, queueResult.expiresAt);
         }
         if (queueResult.expiresAt) {
           timeRemainingSeconds = Math.max(0, Math.ceil((queueResult.expiresAt.getTime() - Date.now()) / 1000));
@@ -1351,21 +1401,21 @@ export function registerCheckoutRoutes(server, ctx) {
     }
 
     updateParams.push(session.id);
-    ctx.db.execute(`UPDATE payment_sessions SET ${updates} WHERE id = ?`, updateParams);
+    await ctx.db.execute(`UPDATE payment_sessions SET ${updates} WHERE id = ?`, updateParams);
     session.method = method;
 
     // If slot was released on the receiving account, update receiving account and promote waiting queued sessions!
     if (oldReceivingAccountId) {
-      ctx.db.execute(`
+      await ctx.db.execute(`
         UPDATE payment_receiving_accounts
         SET is_slot_busy = 0, current_active_session_id = NULL, updated_at = ?
         WHERE id = ? AND (current_active_session_id = ? OR current_active_session_id IS NULL)
       `, [nowIso, oldReceivingAccountId, session.id]);
 
-      const promoted = ctx.queueEngine.promoteNext(oldReceivingAccountId);
+      const promoted = await ctx.queueEngine.promoteNext(oldReceivingAccountId);
       if (promoted) {
         if (promoted.expiresAt && ctx.timingEngine) {
-          ctx.timingEngine.startActiveTimer(promoted.id, promoted.expiresAt);
+          await ctx.timingEngine.startActiveTimer(promoted.id, promoted.expiresAt);
         }
         server.broadcastSse(promoted.id, 'status_change', {
           status: PaymentStatus.ACTIVE,
@@ -1376,7 +1426,7 @@ export function registerCheckoutRoutes(server, ctx) {
           promotedId: promoted.id
         });
       } else {
-        ctx.sessionRepo.reindexQueue(oldReceivingAccountId);
+        await ctx.sessionRepo.reindexQueue(oldReceivingAccountId);
       }
     }
 
@@ -1402,7 +1452,7 @@ export function registerCheckoutRoutes(server, ctx) {
     }
 
     if (ctx.auditRepo) {
-      ctx.auditRepo.log({
+      await ctx.auditRepo.log({
         merchantId: session.merchantId,
         entityType: 'PAYMENT_SESSION',
         entityId: session.id,
@@ -1413,7 +1463,7 @@ export function registerCheckoutRoutes(server, ctx) {
     }
 
     if (ctx.eventEmitter) {
-      ctx.eventEmitter.emit('PAYMENT.METHOD_SWITCHED', {
+      await ctx.eventEmitter.emit('PAYMENT.METHOD_SWITCHED', {
         paymentId: session.id,
         orderId: session.orderId,
         merchantId: session.merchantId,
@@ -1439,13 +1489,13 @@ export function registerCheckoutRoutes(server, ctx) {
 
   // POST /api/v1/checkout/:id/confirm-cod (Confirm Cash on Delivery Order)
   server.post('/api/v1/checkout/:id/confirm-cod', async (req, res, params) => {
-    const session = ctx.sessionRepo.findById(params.id);
+    const session = await ctx.sessionRepo.findById(params.id);
     if (!session) {
       HttpServer.json(res, 404, { error: `Payment session not found: ${params.id}` });
       return;
     }
 
-    const deviceAccess = checkSessionDeviceAccess(session, req, null, ctx);
+    const deviceAccess = await checkSessionDeviceAccess(session, req, null, ctx);
     if (!deviceAccess.allowed) {
       HttpServer.json(res, deviceAccess.statusCode || 409, deviceAccess.body);
       return;
@@ -1469,7 +1519,7 @@ export function registerCheckoutRoutes(server, ctx) {
       return;
     }
 
-    const merchant = ctx.merchantRepo.findById(session.merchantId);
+    const merchant = await ctx.merchantRepo.findById(session.merchantId);
     const branding = merchant?.branding || {};
     const sellingMode = branding.sellingMode || (branding.enabledPaymentMethods?.some(m => m === 'CASH_COUNTER' || m === 'CARD_COUNTER') ? 'OFFLINE' : 'ONLINE');
     if (sellingMode !== 'ONLINE') {
@@ -1486,7 +1536,7 @@ export function registerCheckoutRoutes(server, ctx) {
     // Cancel Active Timer
     if (ctx.timingEngine) {
       if (typeof ctx.timingEngine.cancelActiveTimer === 'function') {
-        ctx.timingEngine.cancelActiveTimer(session.id);
+        await ctx.timingEngine.cancelActiveTimer(session.id);
       }
     }
 
@@ -1494,8 +1544,8 @@ export function registerCheckoutRoutes(server, ctx) {
     const nowIso = new Date().toISOString();
     const oldReceivingAccountId = session.receivingAccountId || session.receiving_account_id;
 
-    ctx.sessionRepo.db.transaction(() => {
-      ctx.sessionRepo.db.execute(`
+    await ctx.sessionRepo.db.transaction(async () => {
+      await ctx.sessionRepo.db.execute(`
         UPDATE payment_sessions
         SET method = 'COD',
             status = 'SUCCESS',
@@ -1509,7 +1559,7 @@ export function registerCheckoutRoutes(server, ctx) {
 
       // Release receiving account slot
       if (oldReceivingAccountId) {
-        ctx.sessionRepo.db.execute(`
+        await ctx.sessionRepo.db.execute(`
           UPDATE payment_receiving_accounts
           SET is_slot_busy = 0, current_active_session_id = NULL, updated_at = ?
           WHERE id = ? AND (current_active_session_id = ? OR current_active_session_id IS NULL)
@@ -1518,10 +1568,10 @@ export function registerCheckoutRoutes(server, ctx) {
     });
 
     if (oldReceivingAccountId && ctx.queueEngine) {
-      const promoted = ctx.queueEngine.promoteNext(oldReceivingAccountId);
+      const promoted = await ctx.queueEngine.promoteNext(oldReceivingAccountId);
       if (promoted) {
         if (promoted.expiresAt && ctx.timingEngine) {
-          ctx.timingEngine.startActiveTimer(promoted.id, promoted.expiresAt);
+          await ctx.timingEngine.startActiveTimer(promoted.id, promoted.expiresAt);
         }
         server.broadcastSse(promoted.id, 'status_change', {
           status: PaymentStatus.ACTIVE,
@@ -1534,11 +1584,11 @@ export function registerCheckoutRoutes(server, ctx) {
       }
     }
 
-    const updated = ctx.sessionRepo.findById(session.id);
+    const updated = await ctx.sessionRepo.findById(session.id);
 
     let customer = null;
     if (updated.customerId && ctx.customerRepo) {
-      const c = ctx.customerRepo.findById(updated.customerId);
+      const c = await ctx.customerRepo.findById(updated.customerId);
       if (c) {
         customer = {
           id: c.id,
@@ -1550,7 +1600,7 @@ export function registerCheckoutRoutes(server, ctx) {
     }
 
     if (ctx.auditRepo) {
-      ctx.auditRepo.log({
+      await ctx.auditRepo.log({
         merchantId: updated.merchantId,
         entityType: 'PAYMENT_SESSION',
         entityId: updated.id,
@@ -1569,7 +1619,7 @@ export function registerCheckoutRoutes(server, ctx) {
 
     // Webhook dispatch
     if (ctx.webhookEngine && merchant && merchant.webhookUrl) {
-      ctx.webhookEngine.dispatch('SUCCESS', updated).catch(err => console.error('COD Webhook dispatch failed:', err.message));
+      await ctx.webhookEngine.dispatch('SUCCESS', updated).catch(err => console.error('COD Webhook dispatch failed:', err.message));
     }
 
     HttpServer.json(res, 200, {
@@ -1589,14 +1639,14 @@ export function registerCheckoutRoutes(server, ctx) {
 
   // GET /api/v1/checkout/:id/cod (Query COD order info)
   server.get('/api/v1/checkout/:id/cod', async (req, res, params) => {
-    const session = ctx.sessionRepo.findById(params.id);
+    const session = await ctx.sessionRepo.findById(params.id);
     if (!session) {
       HttpServer.json(res, 404, { error: `Payment session not found: ${params.id}` });
       return;
     }
     let customer = null;
-    if (isPaymentOwner(req, session, ctx) && session.customerId && ctx.customerRepo) {
-      const c = ctx.customerRepo.findById(session.customerId);
+    if (await isPaymentOwner(req, session, ctx) && session.customerId && ctx.customerRepo) {
+      const c = await ctx.customerRepo.findById(session.customerId);
       if (c) {
         customer = {
           id: c.id,
@@ -1622,20 +1672,20 @@ export function registerCheckoutRoutes(server, ctx) {
 
   // POST /api/v1/checkout/:id/expire (Explicit Client Expiry Trigger)
   server.post('/api/v1/checkout/:id/expire', async (req, res, params) => {
-    const session = ctx.sessionRepo.findById(params.id);
+    const session = await ctx.sessionRepo.findById(params.id);
     if (!session) {
       HttpServer.json(res, 404, { error: `Payment session not found: ${params.id}` });
       return;
     }
 
-    const deviceAccess = checkSessionDeviceAccess(session, req, null, ctx);
+    const deviceAccess = await checkSessionDeviceAccess(session, req, null, ctx);
     if (!deviceAccess.allowed) {
       HttpServer.json(res, deviceAccess.statusCode || 409, deviceAccess.body);
       return;
     }
 
     if (session.status === PaymentStatus.ACTIVE) {
-      ctx.timingEngine.handleActiveTimerExpiration(session.id);
+      await ctx.timingEngine.handleActiveTimerExpiration(session.id);
       server.broadcastSse(session.id, 'status_change', { status: PaymentStatus.EXPIRED });
     }
 
@@ -1651,13 +1701,13 @@ export function registerCheckoutRoutes(server, ctx) {
     const body = await HttpServer.parseBody(req);
     const { action, details } = body;
 
-    const session = ctx.sessionRepo.findById(params.id);
+    const session = await ctx.sessionRepo.findById(params.id);
     if (!session) {
       HttpServer.json(res, 404, { error: `Payment session not found: ${params.id}` });
       return;
     }
 
-    const deviceAccess = checkSessionDeviceAccess(session, req, body, ctx);
+    const deviceAccess = await checkSessionDeviceAccess(session, req, body, ctx);
     if (!deviceAccess.allowed) {
       HttpServer.json(res, deviceAccess.statusCode || 409, deviceAccess.body);
       return;
@@ -1668,14 +1718,14 @@ export function registerCheckoutRoutes(server, ctx) {
       req.headers['x-customer-token'] ||
       ((req.headers['authorization'] || '').startsWith('Bearer ') ? req.headers['authorization'].slice(7).trim() : null);
     const authContext = (token && typeof token === 'string' && ctx.customerSessionRepo)
-      ? ctx.customerSessionRepo.findByToken(token.trim())
+      ? await ctx.customerSessionRepo.findByToken(token.trim())
       : null;
 
     const hasValidCustomerToken = Boolean(
       authContext?.customer && (!session.customerId || authContext.customer.id === session.customerId)
     );
     const hasVerifiedDevice = Boolean(deviceAccess.boundDeviceId);
-    const hasOwnerAuth = isPaymentOwner(req, session, ctx);
+    const hasOwnerAuth = await isPaymentOwner(req, session, ctx);
 
     if (!hasValidCustomerToken && !hasVerifiedDevice && !hasOwnerAuth) {
       HttpServer.json(res, 401, {
@@ -1686,7 +1736,7 @@ export function registerCheckoutRoutes(server, ctx) {
     }
 
     if (ctx.auditRepo) {
-      ctx.auditRepo.log({
+      await ctx.auditRepo.log({
         merchantId: session.merchantId,
         entityType: 'PAYMENT_SESSION',
         entityId: session.id,
@@ -1697,7 +1747,7 @@ export function registerCheckoutRoutes(server, ctx) {
     }
 
     if (ctx.eventEmitter) {
-      ctx.eventEmitter.emit('PAYMENT.ACTION_TRIGGERED', {
+      await ctx.eventEmitter.emit('PAYMENT.ACTION_TRIGGERED', {
         paymentId: session.id,
         orderId: session.orderId,
         merchantId: session.merchantId,
@@ -1715,7 +1765,7 @@ export function registerCheckoutRoutes(server, ctx) {
 
   // POST /api/v1/checkout/:id/simulate-observation (Inject simulated SMS / Email observation)
   server.post('/api/v1/checkout/:id/simulate-observation', async (req, res, params) => {
-    const session = ctx.sessionRepo.findById(params.id);
+    const session = await ctx.sessionRepo.findById(params.id);
     if (!session) {
       HttpServer.json(res, 404, { error: 'Session not found' });
       return;
@@ -1737,7 +1787,7 @@ export function registerCheckoutRoutes(server, ctx) {
       return;
     }
 
-    const result = pipeline.process({
+    const result = await pipeline.process({
       source,
       rawText,
       sender,
@@ -1768,7 +1818,7 @@ export function registerCheckoutRoutes(server, ctx) {
   // POST /api/v1/checkout/:id/end-and-restart-payment (or end-session-and-create-new)
   // Cancels previous session created on another device and creates a fresh payment session bound to current device
   async function handleEndAndRestartPayment(req, res, params) {
-    const session = ctx.sessionRepo.findById(params.id);
+    const session = await ctx.sessionRepo.findById(params.id);
     const body = await HttpServer.parseBody(req).catch(() => ({}));
     const conflictingSessionId = body?.conflictingSessionId || body?.conflicting_session_id || null;
 
@@ -1777,7 +1827,7 @@ export function registerCheckoutRoutes(server, ctx) {
       return;
     }
 
-    const targetSession = session || ctx.sessionRepo.findById(conflictingSessionId);
+    const targetSession = session || await ctx.sessionRepo.findById(conflictingSessionId);
     if (!targetSession) {
       HttpServer.json(res, 404, { error: `Payment session not found: ${params.id}` });
       return;
@@ -1789,7 +1839,7 @@ export function registerCheckoutRoutes(server, ctx) {
       return;
     }
 
-    const sourceSession = (conflictingSessionId ? ctx.sessionRepo.findById(conflictingSessionId) : null) || targetSession;
+    const sourceSession = (conflictingSessionId ? await ctx.sessionRepo.findById(conflictingSessionId) : null) || targetSession;
 
     // A settled order must not be restarted. The restarted session deliberately reuses the
     // merchant's order reference, and the unique (merchant_id, order_id) index rejects a
@@ -1826,7 +1876,7 @@ export function registerCheckoutRoutes(server, ctx) {
     const newDeviceSignature = req.headers['x-device-signature'] || body?.deviceSignature || null;
     const newSignaturePayload = req.headers['x-device-payload'] || body?.signaturePayload || null;
 
-    const credCheck = verifyRegisteredDeviceCredentials({
+    const credCheck = await verifyRegisteredDeviceCredentialsAsync({
       deviceId: newDeviceId,
       deviceToken: newDeviceToken,
       deviceSignature: newDeviceSignature,
@@ -1847,7 +1897,7 @@ export function registerCheckoutRoutes(server, ctx) {
       req.headers['x-customer-token'] ||
       ((req.headers['authorization'] || '').startsWith('Bearer ') ? req.headers['authorization'].slice(7).trim() : null);
     const authCtx = (rawCustToken && ctx.customerSessionRepo)
-      ? ctx.customerSessionRepo.findByToken(String(rawCustToken).trim())
+      ? await ctx.customerSessionRepo.findByToken(String(rawCustToken).trim())
       : null;
     const authenticatedCustomerId = authCtx?.customer?.id || null;
 
@@ -1881,7 +1931,7 @@ export function registerCheckoutRoutes(server, ctx) {
     }
 
     if (conflictingSessionId) {
-      const confSess = ctx.sessionRepo.findById(conflictingSessionId);
+      const confSess = await ctx.sessionRepo.findById(conflictingSessionId);
       if (confSess?.status === PaymentStatus.PROCESSING) {
         HttpServer.json(res, 409, {
           error: 'SESSION_PROCESSING',
@@ -1895,7 +1945,7 @@ export function registerCheckoutRoutes(server, ctx) {
     }
 
     if (customerId && ctx.sessionRepo.findAllActiveOrPendingForCustomer) {
-      const custSessions = ctx.sessionRepo.findAllActiveOrPendingForCustomer(customerId);
+      const custSessions = await ctx.sessionRepo.findAllActiveOrPendingForCustomer(customerId);
       for (const cs of custSessions) {
         if (cs.status === PaymentStatus.PROCESSING) {
           HttpServer.json(res, 409, {
@@ -1919,7 +1969,7 @@ export function registerCheckoutRoutes(server, ctx) {
     // Also check if an active session on the receiving account belongs to the same order / customer
     const receivingAccountIdForLookup = targetSession.receivingAccountId || session?.receivingAccountId;
     if (receivingAccountIdForLookup && ctx.sessionRepo.findCurrentActiveOrProcessing) {
-      const activeOnAcc = ctx.sessionRepo.findCurrentActiveOrProcessing(receivingAccountIdForLookup);
+      const activeOnAcc = await ctx.sessionRepo.findCurrentActiveOrProcessing(receivingAccountIdForLookup);
       if (activeOnAcc && activeOnAcc.deviceId !== newDeviceId) {
         const cleanTargetOrder = targetSession.orderId ? targetSession.orderId.replace(/-R\d+$/, '') : '';
         const cleanActiveOrder = activeOnAcc.orderId ? activeOnAcc.orderId.replace(/-R\d+$/, '') : '';
@@ -1937,7 +1987,7 @@ export function registerCheckoutRoutes(server, ctx) {
     }
 
     // Resolve receiving account ID for new session (guarantee active account for merchant)
-    const activeMerchantAcc = ctx.accountRepo ? ctx.accountRepo.findActiveForMerchant(sourceSession.merchantId) : null;
+    const activeMerchantAcc = ctx.accountRepo ? await ctx.accountRepo.findActiveForMerchant(sourceSession.merchantId) : null;
     const targetReceivingAccountId = activeMerchantAcc?.id || sourceSession.receivingAccountId;
 
     const affectedAccountIds = new Set();
@@ -1955,15 +2005,15 @@ export function registerCheckoutRoutes(server, ctx) {
 
     // 2. Terminate all old sessions, cancel timers, and broadcast SSE
     for (const [sId, sObj] of sessionsToTerminate.entries()) {
-      ctx.sessionRepo.transitionToTerminal(sId, PaymentStatus.CANCELLED, {
+      await ctx.sessionRepo.transitionToTerminal(sId, PaymentStatus.CANCELLED, {
         reason: 'REPLACED_ON_ANOTHER_DEVICE',
         replacedByDeviceId: newDeviceId
       });
 
       if (ctx.timingEngine) {
-        ctx.timingEngine.cancelActiveTimer(sId);
+        await ctx.timingEngine.cancelActiveTimer(sId);
         if (typeof ctx.timingEngine.clearTimers === 'function') {
-          ctx.timingEngine.clearTimers(sId);
+          await ctx.timingEngine.clearTimers(sId);
         }
       }
 
@@ -1979,7 +2029,7 @@ export function registerCheckoutRoutes(server, ctx) {
     for (const accId of affectedAccountIds) {
       const nowIso = new Date().toISOString();
       if (termIds.length > 0) {
-        ctx.db.execute(`
+        await ctx.db.execute(`
           UPDATE payment_receiving_accounts
           SET is_slot_busy = 0, current_active_session_id = NULL, updated_at = ?
           WHERE id = ? AND (current_active_session_id IN (${termIds.map(() => '?').join(',')}) OR current_active_session_id IS NULL)
@@ -1987,14 +2037,14 @@ export function registerCheckoutRoutes(server, ctx) {
       }
 
       if (ctx.sessionRepo.reindexQueue) {
-        ctx.sessionRepo.reindexQueue(accId);
+        await ctx.sessionRepo.reindexQueue(accId);
       }
 
       if (ctx.queueEngine && typeof ctx.queueEngine.promoteNext === 'function') {
-        const promoted = ctx.queueEngine.promoteNext(accId);
+        const promoted = await ctx.queueEngine.promoteNext(accId);
         if (promoted) {
           if (ctx.timingEngine && promoted.expiresAt) {
-            ctx.timingEngine.startActiveTimer(promoted.id, promoted.expiresAt);
+            await ctx.timingEngine.startActiveTimer(promoted.id, promoted.expiresAt);
           }
           server.broadcastSse(promoted.id, 'status_change', {
             status: PaymentStatus.ACTIVE,
@@ -2016,11 +2066,11 @@ export function registerCheckoutRoutes(server, ctx) {
 
     // 5. Touch verified device
     if (newDeviceId && ctx.deviceRepo) {
-      ctx.deviceRepo.touch(newDeviceId);
+      await ctx.deviceRepo.touch(newDeviceId);
     }
 
     // 6. Create fresh payment session bound to newDeviceId
-    const newSession = ctx.sessionRepo.create({
+    const newSession = await ctx.sessionRepo.create({
       merchantId: sourceSession.merchantId,
       customerId: customerId || sourceSession.customerId,
       receivingAccountId: targetReceivingAccountId,
@@ -2039,15 +2089,15 @@ export function registerCheckoutRoutes(server, ctx) {
     });
 
     if (customerId && ctx.deviceRepo) {
-      try { ctx.deviceRepo.associateCustomer(newDeviceId, customerId); } catch {}
+      try { await ctx.deviceRepo.associateCustomer(newDeviceId, customerId); } catch {}
     }
 
     // 7. Enqueue or activate new session if UPI
     let queueResult = { status: newSession.status, queuePosition: 0, expiresAt: null };
     if (newSession.receivingAccountId && (String(newSession.method).toUpperCase() === 'UPI' || !newSession.method)) {
-      queueResult = ctx.queueEngine.enqueueOrActivate(newSession.id, newSession.receivingAccountId, ctx.timingEngine?.activeDurationMs || 300000);
+      queueResult = await ctx.queueEngine.enqueueOrActivate(newSession.id, newSession.receivingAccountId, ctx.timingEngine?.activeDurationMs || 300000);
       if (queueResult.expiresAt && ctx.timingEngine) {
-        ctx.timingEngine.startActiveTimer(newSession.id, queueResult.expiresAt);
+        await ctx.timingEngine.startActiveTimer(newSession.id, queueResult.expiresAt);
       }
       server.broadcastSse(newSession.id, 'status_change', {
         status: queueResult.status,
@@ -2063,7 +2113,7 @@ export function registerCheckoutRoutes(server, ctx) {
     }
 
     if (ctx.auditRepo) {
-      ctx.auditRepo.log({
+      await ctx.auditRepo.log({
         merchantId: sourceSession.merchantId,
         entityType: 'PAYMENT_SESSION',
         entityId: newSession.id,
@@ -2098,12 +2148,12 @@ export function registerCheckoutRoutes(server, ctx) {
 
   // GET /api/v1/checkout/:id/stream and /events (SSE)
   server.get('/api/v1/checkout/:id/stream', async (req, res, params) => {
-    const session = ctx.sessionRepo.findById(params.id);
+    const session = await ctx.sessionRepo.findById(params.id);
     if (!session) {
       HttpServer.json(res, 404, { error: 'Session not found' });
       return;
     }
-    const deviceAccess = checkSessionDeviceAccess(session, req, null, ctx);
+    const deviceAccess = await checkSessionDeviceAccess(session, req, null, ctx);
     if (!deviceAccess.allowed) {
       HttpServer.json(res, deviceAccess.statusCode || 409, deviceAccess.body);
       return;
@@ -2112,12 +2162,12 @@ export function registerCheckoutRoutes(server, ctx) {
   });
 
   server.get('/api/v1/checkout/:id/events', async (req, res, params) => {
-    const session = ctx.sessionRepo.findById(params.id);
+    const session = await ctx.sessionRepo.findById(params.id);
     if (!session) {
       HttpServer.json(res, 404, { error: 'Session not found' });
       return;
     }
-    const deviceAccess = checkSessionDeviceAccess(session, req, null, ctx);
+    const deviceAccess = await checkSessionDeviceAccess(session, req, null, ctx);
     if (!deviceAccess.allowed) {
       HttpServer.json(res, deviceAccess.statusCode || 409, deviceAccess.body);
       return;

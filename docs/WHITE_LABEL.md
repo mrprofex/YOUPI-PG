@@ -28,8 +28,8 @@ Resolved branding = session.branding || merchant.branding || env.DEFAULT_* || 'Y
 | :------------------------- | :-------------------- | :---------------------------------------------------------------------- |
 | `DEFAULT_APP_NAME`         | `YOUPI PG`            | Gateway application name displayed across checkout, admin, and receipts |
 | `DEFAULT_PRIMARY_COLOR`    | `#2563eb`             | Default primary brand color (hex)                                       |
-| `DEFAULT_SUPPORT_EMAIL`    | `support@youpi.local` | Default support contact email                                           |
-| `DEFAULT_SUPPORT_PHONE`    | `9876543210`          | Default support helpline phone number                                   |
+| `DEFAULT_SUPPORT_EMAIL`    | `support@upiflow.local` | Local-only support placeholder                                          |
+| `DEFAULT_SUPPORT_PHONE`    | unset                 | Optional support helpline phone number                                  |
 | `DEFAULT_LOGO_URL`         | `null`                | Default brand logo image URL (uses dynamic SVG monogram if unset)       |
 | `DEFAULT_TRUST_BADGE_TEXT` | unset                 | Custom trust badge label (e.g. `${DEFAULT_APP_NAME} Verified Business`) |
 | `DEFAULT_FOOTER_GUARANTEE` | unset                 | Custom customer protection guarantee text in checkout footer            |

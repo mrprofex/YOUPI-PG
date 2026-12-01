@@ -11,7 +11,11 @@ CREATE TABLE IF NOT EXISTS merchants (
     webhook_url TEXT,
     webhook_secret TEXT NOT NULL,
     api_key_hash TEXT,
-    branding TEXT NOT NULL DEFAULT '{"primaryColor":"#2563eb","appName":"YOUPI PG","logoUrl":null}',
+    api_secret_hash TEXT,
+    owner_user_id TEXT,
+    website_url TEXT,
+    status TEXT NOT NULL DEFAULT 'ACTIVE',
+    branding TEXT NOT NULL DEFAULT '{"primaryColor":"#f47735","appName":"UPI Flow","logoUrl":null}',
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -311,5 +315,49 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_statement_lines_source
   ON bank_statement_lines (receiving_account_id, source_hash);
 CREATE INDEX IF NOT EXISTS idx_statement_lines_utr
   ON bank_statement_lines (receiving_account_id, utr);
+
+-- 12. Platform users and merchant-owner authentication.
+CREATE TABLE IF NOT EXISTS platform_users (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    email TEXT NOT NULL,
+    password_hash TEXT,
+    google_subject TEXT UNIQUE,
+    status TEXT NOT NULL DEFAULT 'ACTIVE',
+    terms_accepted_at TEXT,
+    last_login_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_platform_users_email ON platform_users (LOWER(email));
+
+CREATE TABLE IF NOT EXISTS platform_sessions (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES platform_users(id) ON DELETE CASCADE,
+    token_hash TEXT UNIQUE NOT NULL,
+    expires_at TEXT NOT NULL,
+    ip_address TEXT,
+    user_agent TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    revoked_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_platform_sessions_user ON platform_sessions (user_id, expires_at);
+
+CREATE TABLE IF NOT EXISTS password_reset_tokens (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES platform_users(id) ON DELETE CASCADE,
+    token_hash TEXT UNIQUE NOT NULL,
+    expires_at TEXT NOT NULL,
+    used_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS oauth_states (
+    id TEXT PRIMARY KEY,
+    state_hash TEXT UNIQUE NOT NULL,
+    expires_at TEXT NOT NULL,
+    consumed_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 
 

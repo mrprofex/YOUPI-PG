@@ -6,40 +6,48 @@ import { BRANDING_CONFIG } from '../config/branding.js';
 describe('White-Label Branding & Checkout Identity Tests', () => {
   const server = new CheckoutServer();
 
-  test('renderHtml defaults to V-Visa Business and Mitto Pay branding when state is minimal/demo', () => {
-    const html = server.renderHtml('test-payment-123', {
-      orderId: 'ORD-999',
-      amount: '500.00'
-    });
+  test('renderHtml uses UPI Flow development branding without settlement claims', () => {
+    const previous = {
+      appName: process.env.DEFAULT_APP_NAME,
+      primaryColor: process.env.DEFAULT_PRIMARY_COLOR,
+      footer: process.env.DEFAULT_FOOTER_GUARANTEE,
+      badge: process.env.DEFAULT_TRUST_BADGE_TEXT
+    };
+    delete process.env.DEFAULT_APP_NAME;
+    delete process.env.DEFAULT_PRIMARY_COLOR;
+    delete process.env.DEFAULT_FOOTER_GUARANTEE;
+    delete process.env.DEFAULT_TRUST_BADGE_TEXT;
 
-    // 1. Page title must feature V-Visa Business and Mitto Pay
-    assert.ok(html.includes('<title>V-Visa Business · Mitto Pay Checkout</title>'), 'Title must have V-Visa Business and Mitto Pay');
+    try {
+      const html = server.renderHtml('test-payment-123', {
+        orderId: 'ORD-999',
+        amount: '500.00'
+      });
 
-    // 2. Header and Sidebar merchant name
-    assert.ok(html.includes('<div class="ypg-merchant-name" id="headerMerchantName">V-Visa Business</div>'), 'Header merchant name must be V-Visa Business');
-    assert.ok(html.includes('<div class="ypg-pc-merchant-name" id="pcMerchantName">V-Visa Business</div>'), 'Sidebar merchant name must be V-Visa Business');
-
-    // 3. Trust badge must state "Powered by Mitto Pay"
-    assert.ok(html.includes('Verified Business · Powered by Mitto Pay'), 'Trust badge must be Powered by Mitto Pay');
-
-    // 4. Logo URL must match official V-Visa asset
-    assert.ok(html.includes(BRANDING_CONFIG.logoUrl), 'Rendered HTML must contain configured V-Visa logo URL');
-
-    // 5. Customer support details must match V-Visa support
-    assert.ok(html.includes(BRANDING_CONFIG.supportEmail), 'Rendered HTML must contain support@vvisa.in');
-    assert.ok(html.includes(BRANDING_CONFIG.supportPhone), 'Rendered HTML must contain +91 8610648309');
-
-    // 6. Splash screen and footer powered by text
-    assert.ok(html.includes('<strong id="splashSecuredByText" style="color:var(--ypg-blue); font-size:15px; letter-spacing:-0.2px;">Mitto Pay</strong>'), 'Splash footer must say Mitto Pay');
-    assert.ok(html.includes('Secured by Mitto Pay & 256-Bit Bank Encryption'), 'Footer must say Secured by Mitto Pay');
-
-    // 7. Success & Processing wording
-    assert.ok(html.includes('Processing payment securely with Mitto Pay'), 'Processing modal must state Mitto Pay');
-
-    // 8. No customer-facing YouPI strings in rendered badges/titles
-    assert.ok(!html.includes('YouPI PG Verified Business'), 'No YouPI PG Verified Business allowed');
-    assert.ok(!html.includes('YouPI PG Trusted Business'), 'No YouPI PG Trusted Business allowed');
-    assert.ok(!html.includes('YouPI PG Help &amp; Support'), 'No YouPI PG Help & Support allowed');
+      assert.equal(BRANDING_CONFIG.appName, 'UPI Flow');
+      assert.equal(BRANDING_CONFIG.primaryColor, '#f47735');
+      assert.equal(BRANDING_CONFIG.logoUrl, null);
+      assert.ok(html.includes('<title>Merchant Checkout · UPI Flow Checkout</title>'));
+      assert.ok(html.includes('Payment status is informational and is not proof of settlement.'));
+      assert.ok(!html.includes('Verified Business'));
+      assert.ok(!html.includes('256-Bit Bank Encryption'));
+      assert.ok(!html.includes('vvisa.in'));
+      assert.ok(!html.includes('Mitto Pay'));
+      assert.ok(!html.includes('Verified & Protected by'));
+      assert.ok(!html.includes('orders last month'));
+      assert.ok(!html.includes('orders verified this month'));
+      assert.ok(!html.includes('(Zero Fee)'));
+      assert.ok(!html.includes('Secured By'));
+    } finally {
+      if (previous.appName === undefined) delete process.env.DEFAULT_APP_NAME;
+      else process.env.DEFAULT_APP_NAME = previous.appName;
+      if (previous.primaryColor === undefined) delete process.env.DEFAULT_PRIMARY_COLOR;
+      else process.env.DEFAULT_PRIMARY_COLOR = previous.primaryColor;
+      if (previous.footer === undefined) delete process.env.DEFAULT_FOOTER_GUARANTEE;
+      else process.env.DEFAULT_FOOTER_GUARANTEE = previous.footer;
+      if (previous.badge === undefined) delete process.env.DEFAULT_TRUST_BADGE_TEXT;
+      else process.env.DEFAULT_TRUST_BADGE_TEXT = previous.badge;
+    }
   });
 
   test('renderHtml preserves custom merchant branding when merchant supplies their own brand', () => {

@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Merchant & Supervisor Hub - {{APP_NAME}}</title>
+  <title>UPI Flow Admin - {{APP_NAME}}</title>
   <script>
     /* Apply saved theme pref (system | light | dark) before first paint to avoid a flash. */
     (function () {
@@ -15,8 +15,8 @@
     })();
   </script>
   <style>
-    /* YOUPI Merchant & Supervisor Hub
-       Direction: a payments ledger. Cool stone neutrals, one emerald accent,
+    /* UPI Flow operator dashboard
+       Direction: a payments ledger with navy structure and orange accents,
        Sora for display (brand, headings, figures), DM Sans for UI text, both self-hosted
        from /fonts because the CSP is style-src 'self'. Icons: Heroicons outline sprite.
        One radius scale (6 controls / 10 surfaces / 4 tags). */
@@ -44,8 +44,8 @@
       --r-surf: 10px;
       --r-tag: 4px;
 
-      --bg: #eef0ee;
-      --bg-header: #12201c;
+      --bg: #f5f7fb;
+      --bg-header: #102548;
       --bg-nav: #f7f8f6;
       --bg-subnav: #eef0ee;
       --bg-card: #fbfcfb;
@@ -57,7 +57,7 @@
       --bg-input: #ffffff;
 
       --border: #d9ddd7;
-      --border-focus: #0f766e;
+      --border-focus: #f47735;
       --border-subtle: #e4e7e2;
       --border-hover: #b8beb5;
 
@@ -66,10 +66,10 @@
       --text-dim: #66726c;
       --text-heading: #101a17;
 
-      --primary: #0f766e;
-      --primary-hover: #0b5f58;
-      --primary-glow: rgba(15, 118, 110, 0.18);
-      --primary-light: rgba(15, 118, 110, 0.07);
+      --primary: #f47735;
+      --primary-hover: #d95f25;
+      --primary-glow: rgba(244, 119, 53, 0.18);
+      --primary-light: rgba(244, 119, 53, 0.07);
 
       --success: #15803d;
       --success-glow: rgba(21, 128, 61, 0.18);
@@ -114,8 +114,8 @@
       --kpi-queue-color: #b45309;
       --kpi-pending-color: #b91c1c;
 
-      --header-bg: #12201c;
-      --header-border: #12201c;
+      --header-bg: #102548;
+      --header-border: #102548;
       --header-title: #f1f5f2;
       --nav-bg: #f7f8f6;
       --nav-border: #d9ddd7;
@@ -130,7 +130,7 @@
       --theme: dark;
 
       --bg: #0b0f0e;
-      --bg-header: #070a09;
+      --bg-header: #08172e;
       --bg-nav: #0f1514;
       --bg-subnav: #0b0f0e;
       --bg-card: #121917;
@@ -151,10 +151,10 @@
       --text-dim: #8a9a94;
       --text-heading: #f4f8f6;
 
-      --primary: #14b8a6;
-      --primary-hover: #2dd4bf;
-      --primary-glow: rgba(45, 212, 191, 0.2);
-      --primary-light: rgba(45, 212, 191, 0.08);
+      --primary: #ff955d;
+      --primary-hover: #ffad79;
+      --primary-glow: rgba(255, 149, 93, 0.2);
+      --primary-light: rgba(255, 149, 93, 0.08);
 
       --success: #4ade80;
       --success-glow: rgba(74, 222, 128, 0.18);
@@ -199,8 +199,8 @@
       --kpi-queue-color: #fbbf24;
       --kpi-pending-color: #f87171;
 
-      --header-bg: #070a09;
-      --header-border: #1a2523;
+      --header-bg: #08172e;
+      --header-border: #223b61;
       --header-title: #f4f8f6;
       --nav-bg: #0f1514;
       --nav-border: #1a2523;
@@ -1163,6 +1163,10 @@
         border-bottom: none;
       }
 
+      .queue-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
       .cashier-floating-dock {
         left: 12px;
         right: 12px;
@@ -1184,6 +1188,86 @@
         transition: none !important;
       }
     }
+    :root,
+    [data-theme="light"] {
+      --primary: #f47735;
+      --primary-hover: #dc642b;
+      --border-focus: #f47735;
+    }
+
+    @media (min-width: 1000px) {
+      .main-nav-bar {
+        position: fixed;
+        top: 60px;
+        bottom: 0;
+        left: 0;
+        z-index: 999;
+        width: 248px;
+        padding: 24px 12px;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 6px;
+        overflow-x: hidden;
+        overflow-y: auto;
+        background: #102548;
+        border-right: 1px solid #ffffff18;
+        border-bottom: 0;
+        box-shadow: 12px 0 30px #1025480b;
+      }
+
+      .main-nav-btn {
+        width: 100%;
+        min-height: 46px;
+        padding: 11px 12px;
+        border: 0;
+        border-left: 3px solid transparent;
+        border-radius: 8px;
+        margin: 0;
+        color: #c8d4e5;
+        text-align: left;
+        justify-content: flex-start;
+      }
+
+      .main-nav-btn:hover {
+        color: #fff;
+        background: #ffffff12;
+      }
+
+      .main-nav-btn.active {
+        color: #fff;
+        background: #ffffff18;
+        border-left-color: #f47735;
+      }
+
+      .sub-nav-bar {
+        position: sticky;
+        top: 60px;
+        z-index: 998;
+        width: calc(100% - 248px);
+        margin-left: 248px;
+        padding: 10px clamp(18px, 3vw, 42px);
+        background: var(--subnav-bg);
+        box-shadow: 0 5px 16px #1025480b;
+      }
+
+      main {
+        width: calc(100% - 248px);
+        max-width: none;
+        margin-left: 248px;
+        padding: 28px clamp(18px, 3vw, 42px) 52px;
+      }
+    }
+
+    @media (max-width: 999px) {
+      .main-nav-bar {
+        overflow-x: auto;
+        scrollbar-width: thin;
+      }
+
+      .sub-nav-bar {
+        scrollbar-width: thin;
+      }
+    }
   </style>
 </head>
 
@@ -1200,7 +1284,7 @@
   <header>
     <div class="brand-group">
       <div class="brand-title">
-        <span>🛡️ {{APP_NAME}}</span>
+        <span>UPI <b style="color:#f47735">Flow</b></span>
       </div>
       <span class="brand-badge">Merchant &amp; Supervisor Hub</span>
     </div>
@@ -1636,10 +1720,10 @@
                     <label style="display:block; font-size:0.82rem; font-weight:700; margin-bottom:0.35rem;">Primary
                       Brand Color (Hex)</label>
                     <div style="display:flex; gap:0.5rem; align-items:center;">
-                      <input id="settingColorPicker" type="color" value="#0b63e5"
+                      <input id="settingColorPicker" type="color" value="#f47735"
                         style="width:44px; height:40px; border:none; background:transparent; cursor:pointer; padding:0;"
                         oninput="syncColorPickerToText(this.value)" />
-                      <input id="settingPrimaryColor" type="text" value="#0b63e5"
+                      <input id="settingPrimaryColor" type="text" value="#f47735"
                         style="flex:1; font-family:monospace; font-weight:700;"
                         oninput="syncTextColorToPicker(this.value)" />
                     </div>
@@ -1712,11 +1796,11 @@
                 <div style="display:grid; grid-template-columns:1fr 1fr; gap:1rem;">
                   <div>
                     <label style="display:block; font-size:0.82rem; font-weight:700; margin-bottom:0.35rem;">Sidebar Trust Notice</label>
-                    <input id="settingSidebarNotice" type="text" placeholder="e.g. Fast & Secure 256-Bit Encrypted Payments" style="width:100%;" oninput="updateLiveWhiteLabelPreview()" />
+                    <input id="settingSidebarNotice" type="text" placeholder="e.g. Development mode; independently verify settlement" style="width:100%;" oninput="updateLiveWhiteLabelPreview()" />
                   </div>
                   <div>
                     <label style="display:block; font-size:0.82rem; font-weight:700; margin-bottom:0.35rem;">Footer Guarantee Text</label>
-                    <input id="settingFooterGuarantee" type="text" placeholder="e.g. 100% Payment Protection Guaranteed" style="width:100%;" oninput="updateLiveWhiteLabelPreview()" />
+                    <input id="settingFooterGuarantee" type="text" placeholder="e.g. Payment status is informational, not settlement proof" style="width:100%;" oninput="updateLiveWhiteLabelPreview()" />
                   </div>
                 </div>
               </div>
@@ -1788,12 +1872,12 @@
 
                 <!-- LIVE CHECKOUT HEADER -->
                 <div id="mockupHeader"
-                  style="background:linear-gradient(180deg, #0b63e5 0%, #0747a6 100%); padding:12px 14px 10px 14px; color:#ffffff; transition:background 0.2s ease;">
+                  style="background:linear-gradient(180deg, #f47735 0%, #d95f25 100%); padding:12px 14px 10px 14px; color:#ffffff; transition:background 0.2s ease;">
                   <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px;">
                     <div style="display:flex; align-items:center; gap:10px;">
                       <div
                         style="width:36px; height:36px; border-radius:50%; background:#ffffff; display:flex; align-items:center; justify-content:center; overflow:hidden; box-shadow:0 2px 5px rgba(0,0,0,0.15); flex-shrink:0;">
-                        <span id="mockupAvatarLetter" style="font-weight:900; color:#0b63e5; font-size:16px;">M</span>
+                        <span id="mockupAvatarLetter" style="font-weight:900; color:#f47735; font-size:16px;">M</span>
                         <img id="mockupAvatarImg" alt="Logo"
                           style="display:none; width:100%; height:100%; object-fit:contain;" />
                       </div>
@@ -1805,8 +1889,7 @@
                           style="display:inline-flex; align-items:center; gap:3px; margin-top:2px;">
                           <span style="font-size:11px;">🛡️</span>
                           <span id="mockupTrustBadgeText"
-                            style="font-size:10px; font-weight:700; color:rgba(255,255,255,0.92);">YouPI PG Verified
-                            Business</span>
+                            style="font-size:10px; font-weight:700; color:rgba(255,255,255,0.92);">Development mode</span>
                         </div>
                       </div>
                     </div>
@@ -1862,13 +1945,13 @@
                 <!-- LIVE STICKY FOOTER -->
                 <div style="background:#ffffff; border-top:1px solid #e2e8f0; padding:10px 14px; margin-top:auto;">
                   <div
-                    style="display:flex; align-items:center; justify-content:center; gap:5px; font-size:10px; font-weight:700; color:#0b63e5; margin-bottom:5px;">
+                    style="display:flex; align-items:center; justify-content:center; gap:5px; font-size:10px; font-weight:700; color:#f47735; margin-bottom:5px;">
                     <span>🛡️</span>
-                    <span id="mockupFooterGuarantee">100% Payment Protection by {{APP_NAME}}</span>
+                    <span id="mockupFooterGuarantee">Payment status is informational and is not proof of settlement.</span>
                   </div>
                   <div id="mockupLegalDisclaimer"
                     style="font-size:9px; color:#64748b; text-align:center; margin-bottom:8px;">
-                    Secured by {{APP_NAME}} &amp; 256-Bit Bank Encryption &bull; Privacy Notice
+                    Payment status is informational and is not proof of settlement. &bull; Privacy Notice
                   </div>
                   <div
                     style="display:flex; justify-content:space-between; align-items:center; background:#0f172a; border-radius:8px; padding:8px 12px; color:#ffffff;">
@@ -3903,9 +3986,9 @@
         if (pending) return pending;
         pending = new Promise((resolve) => {
           const overlay = document.createElement('div');
-          overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(15,23,42,.85);display:flex;align-items:center;justify-content:center;padding:16px;font-family:system-ui,sans-serif';
+          overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(10,25,48,.86);display:flex;align-items:center;justify-content:center;padding:16px;font-family:system-ui,sans-serif';
           const box = document.createElement('form');
-          box.style.cssText = 'background:var(--bg-card);color:var(--text-heading);border:1px solid var(--border);border-radius:12px;padding:24px;max-width:420px;width:100%;box-shadow:0 20px 50px rgba(0,0,0,.4)';
+          box.style.cssText = 'background:var(--bg-card);color:var(--text-heading);border:1px solid var(--border);border-radius:16px;padding:26px;max-width:420px;width:100%;box-shadow:0 24px 60px rgba(0,0,0,.35)';
           const title = document.createElement('h3');
           title.textContent = 'Admin token required';
           title.style.margin = '0 0 8px';
@@ -3920,7 +4003,7 @@
           const btn = document.createElement('button');
           btn.type = 'submit';
           btn.textContent = 'Unlock';
-          btn.style.cssText = 'width:100%;padding:10px;border:0;border-radius:8px;background:#0f766e;color:#fff;font-weight:600;cursor:pointer';
+          btn.style.cssText = 'width:100%;padding:11px;border:0;border-radius:8px;background:#f47735;color:#fff;font-weight:700;cursor:pointer';
           box.append(title, hint, input, btn);
           overlay.appendChild(box);
           document.body.appendChild(overlay);
@@ -4923,9 +5006,9 @@
 
     function updateLiveWhiteLabelPreview() {
       const bName = document.getElementById('settingBusinessName')?.value.trim() || 'Merchant Checkout';
-      const appName = document.getElementById('settingAppName')?.value.trim() || '{{APP_NAME}}' || 'YOUPI PG';
+      const appName = document.getElementById('settingAppName')?.value.trim() || '{{APP_NAME}}' || 'UPI Flow';
       const logoUrl = document.getElementById('settingLogoUrl')?.value.trim() || '';
-      const primaryColor = document.getElementById('settingPrimaryColor')?.value.trim() || '#0b63e5';
+      const primaryColor = document.getElementById('settingPrimaryColor')?.value.trim() || '#f47735';
       const headerTheme = document.getElementById('settingHeaderTheme')?.value || 'gradient';
       const trustBadgeText = document.getElementById('settingTrustBadgeText')?.value.trim();
       const hideTrustBadge = document.getElementById('settingHideTrustBadge')?.checked;
@@ -4967,7 +5050,7 @@
       const trustBadgeTextEl = document.getElementById('mockupTrustBadgeText');
       if (trustBadgeBox) {
         trustBadgeBox.style.display = hideTrustBadge ? 'none' : 'inline-flex';
-        if (trustBadgeTextEl) trustBadgeTextEl.textContent = trustBadgeText || `${appName} Verified Business`;
+        if (trustBadgeTextEl) trustBadgeTextEl.textContent = trustBadgeText || 'Development mode';
       }
 
       const subbannerBox = document.getElementById('mockupSubbanner');
@@ -4983,15 +5066,14 @@
       const guaranteeEl = document.getElementById('mockupFooterGuarantee');
       if (guaranteeEl) {
         if (footerGuarantee) guaranteeEl.textContent = footerGuarantee;
-        else if (hidePoweredBy) guaranteeEl.textContent = '100% Payment Protection & Security';
-        else guaranteeEl.textContent = `100% Payment Protection by ${appName}`;
+        else         guaranteeEl.textContent = 'Payment status is informational and is not proof of settlement.';
       }
 
       const legalEl = document.getElementById('mockupLegalDisclaimer');
       if (legalEl) {
         legalEl.textContent = hidePoweredBy
-          ? 'Secured by 256-Bit Bank Encryption • Privacy & Terms'
-          : `Secured by ${appName} & 256-Bit Bank Encryption • Privacy Notice`;
+          ? 'Payment status is informational and is not proof of settlement. • Privacy & Terms'
+          : 'Payment status is informational and is not proof of settlement. • Privacy Notice';
       }
 
       const ctaBtn = document.getElementById('mockupCtaButton');
@@ -5089,13 +5171,13 @@
           setVal('settingWebhookSecret', mData.webhookSecret);
           renderMerchantCredentials(mData);
 
-          setVal('settingAppName', branding.appName || '{{APP_NAME}}' || 'YOUPI PG');
+          setVal('settingAppName', branding.appName || '{{APP_NAME}}' || 'UPI Flow');
           setVal('settingLogoUrl', branding.logoUrl);
           setVal('settingSidebarNotice', branding.sidebarNotice);
           setVal('settingFooterGuarantee', branding.footerGuarantee);
           setVal('settingCounterInstructions', branding.counterInstructions);
-          setVal('settingPrimaryColor', branding.primaryColor || '#0b63e5');
-          setVal('settingColorPicker', branding.primaryColor || '#0b63e5');
+          setVal('settingPrimaryColor', branding.primaryColor || '#f47735');
+          setVal('settingColorPicker', branding.primaryColor || '#f47735');
 
           setVal('settingHeaderTheme', branding.headerTheme || 'gradient');
           setVal('settingTrustBadgeText', branding.trustBadgeText);
@@ -5267,9 +5349,9 @@
     async function saveMerchantBrandingAndToggles() {
       settingsLoaded = true;
       const businessName = document.getElementById('settingBusinessName')?.value.trim() || '';
-      const appName = document.getElementById('settingAppName')?.value.trim() || '{{APP_NAME}}' || 'YOUPI PG';
+      const appName = document.getElementById('settingAppName')?.value.trim() || '{{APP_NAME}}' || 'UPI Flow';
       const logoUrl = document.getElementById('settingLogoUrl')?.value.trim() || '';
-      const primaryColor = document.getElementById('settingPrimaryColor')?.value.trim() || '#0b63e5';
+      const primaryColor = document.getElementById('settingPrimaryColor')?.value.trim() || '#f47735';
       const sidebarNotice = document.getElementById('settingSidebarNotice')?.value.trim() || (currentMerchantBranding?.sidebarNotice || '');
       const footerGuarantee = document.getElementById('settingFooterGuarantee')?.value.trim() || (currentMerchantBranding?.footerGuarantee || '');
       const counterInstructions = document.getElementById('settingCounterInstructions')?.value.trim() || '';

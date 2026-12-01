@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Developer docs - UPI Flow</title>
+  <style>
+    :root { font-family: "Segoe UI", system-ui, sans-serif; color: #152541; background: #f5f7fb; --navy:#102548; --orange:#f47735; --line:#dce3ed; }
+    * { box-sizing: border-box; } body { margin: 0; }
+    header { padding: 18px max(22px,calc((100% - 1050px)/2)); background: var(--navy); color: white; display:flex; justify-content:space-between; align-items:center; }
+    header a { color: #fff; text-decoration:none; } .logo { font-size:1.25rem;font-weight:850;letter-spacing:-.05em; } .logo span { color:var(--orange); }
+    main { width:min(100% - 32px,1240px);margin:34px auto 70px; }
+    .docs-layout { display:grid;grid-template-columns:220px minmax(0,1fr);align-items:start;gap:22px; }
+    .docs-layout > * { min-width:0; }
+    .docs-nav { position:sticky;top:24px;min-width:0;max-width:100%;padding:18px 12px;border:1px solid var(--line);border-radius:12px;background:#fff; }
+    .docs-nav strong { display:block;margin:2px 9px 12px;color:var(--navy);font-size:.77rem;letter-spacing:.1em;text-transform:uppercase; }
+    .docs-nav a { display:block;padding:9px 10px;border-radius:7px;color:#596b83;text-decoration:none;font-size:.86rem;font-weight:650; }
+    .docs-nav a:hover { background:#fff3ea;color:#a94c1c; }
+    .docs-content { min-width:0; }
+    .intro,.panel { background:white;border:1px solid var(--line);border-radius:14px;padding:26px;margin-bottom:16px;box-shadow:0 8px 26px #1025480a; }
+    .intro { background:#102548;border-color:#102548; }
+    .intro h1 { color:#fff; }
+    .intro p { color:#d5dfec; }
+    h1,h2,h3 { color:var(--navy); } h1 { margin:0 0 10px;font-size:2.4rem;letter-spacing:-.05em; } p,li { color:#576980;line-height:1.7; }
+    code,pre { font-family:ui-monospace,Consolas,monospace; } pre { box-sizing:border-box;max-width:100%;overflow:auto;padding:16px;border-radius:8px;background:#102548;color:#eef4fc;line-height:1.6; }
+    p code,li code { overflow-wrap:anywhere; }
+    .warning { border-left:4px solid var(--orange);padding:12px 16px;background:#fff7f1;color:#62412e; }
+    .grid { display:grid;grid-template-columns:1fr 1fr;gap:14px; } .link-card { padding:18px;border:1px solid var(--line);border-radius:10px;text-decoration:none;display:block; }
+    .link-card strong { color:#b94a12; } .link-card span { display:block;color:#66758a;margin-top:6px; }
+    footer { width:min(100% - 32px,1050px);margin:0 auto 30px;color:#66758a; }
+    @media(max-width:820px){ .docs-layout{grid-template-columns:1fr;} .docs-nav{position:static;display:flex;align-items:center;gap:4px;overflow-x:auto;padding:10px;} .docs-nav strong{flex:none;margin:0 8px 0 2px;} .docs-nav a{flex:none;white-space:nowrap;} }
+    @media(max-width:650px){ .grid{grid-template-columns:1fr;} .intro,.panel{padding:20px;} }
+  </style>
+</head>
+<body>
+  <header><a class="logo" href="/">UPI <span>Flow</span></a><nav><a href="/login">Sign in</a> &nbsp; <a href="/signup">Create account</a></nav></header>
+  <main>
+    <div class="docs-layout">
+      <nav class="docs-nav" aria-label="Documentation sections">
+        <strong>On this page</strong>
+        <a href="#create-session">Payment API</a>
+        <a href="#lifecycle">Payment lifecycle</a>
+        <a href="#integrations">Integrations</a>
+        <a href="#node">Express</a>
+        <a href="#react">React / Next.js</a>
+        <a href="#merchant">Merchant isolation</a>
+        <a href="#security">Security</a>
+      </nav>
+      <div class="docs-content">
+    <section class="intro"><h1>Developer documentation</h1><p>Use the existing central API from a trusted website backend. This documentation describes the repository's current integration approach and does not imply real UPI processing or production readiness.</p>
+      <div class="warning"><strong>Sandbox / local testing only.</strong> Never expose merchant credentials in browser code. Do not treat frontend callbacks, screenshots, or observed bank alerts as final proof of settlement.</div>
+    </section>
+    <section class="panel" id="create-session"><h2>Create a payment session</h2><p>The existing payment route is <code>POST /api/v1/payments</code>. Send merchant identity and its API key from your server using <code>X-Merchant-Id</code> and <code>X-Merchant-Key</code>.</p>
+      <pre><code>POST /api/v1/payments
+Content-Type: application/json
+X-Merchant-Id: &lt;merchant-id&gt;
+X-Merchant-Key: &lt;server-side-merchant-api-key&gt;
+
+{
+  "orderId": "site-a-order-1042",
+  "amount": "12.50",
+  "currency": "INR"
+}</code></pre>
+      <p>Persist the returned payment ID on your own order and give the browser only the returned checkout URL. Existing route and request contract: <code>apps/payment-api/src/routes/payments.routes.js</code>.</p>
+    </section>
+    <section class="panel" id="lifecycle"><h2>Payment status and fulfilment</h2><ul>
+      <li><code>INITIATED</code>, <code>QUEUED</code>, <code>ACTIVE</code>, and <code>PROCESSING</code> are not settled.</li>
+      <li><code>OBSERVED_SUCCESS</code> means an alert was attributed; it is not reconciliation.</li>
+      <li><code>RECONCILED</code> means a statement line was matched by this system; independently apply your own bank/provider policy.</li>
+      <li>COD or counter-payment <code>SUCCESS</code> does not prove that money has been received.</li>
+    </ul></section>
+    <section class="panel"><h2>Integration guides</h2><div class="grid">
+      <a class="link-card" href="/docs#node"><strong>Node.js / Express</strong><span>Backend payment creation and webhook safety.</span></a>
+      <a class="link-card" href="/docs#react"><strong>React / Next.js</strong><span>Call your own backend, then open hosted checkout.</span></a>
+      <a class="link-card" href="/docs#merchant"><strong>Merchant isolation</strong><span>Separate website credentials and order IDs.</span></a>
+      <a class="link-card" href="/docs#security"><strong>Security notes</strong><span>HMAC, deduplication, and status interpretation.</span></a>
+    </div></section>
+    <section class="panel" id="node"><h2>Node.js + Express guides</h2><p>See <code>docs/EXPRESS_INTEGRATION.md</code> for the current full example. The receiver should validate the raw request bytes against the HMAC before parsing JSON, then deduplicate by delivery ID and validate merchant, order, amount, and currency.</p></section>
+    <section class="panel" id="react"><h2>React and Next.js</h2><p>See <code>docs/NEXTJS_INTEGRATION.md</code>. Browser code calls your own website backend; it must not contain the merchant key or webhook secret. Keep browser event handling for display only.</p></section>
+    <section class="panel" id="merchant"><h2>Merchant credentials</h2><p>Create one merchant record per website in the signed-in workspace. Store each returned test API key and webhook secret in that website backend's secret manager. Rotate credentials if exposed.</p></section>
+    <section class="panel" id="security"><h2>Security and deployment status</h2><p>This repository remains an experimental project. Neon/PostgreSQL and Vercel integration has not been validated against a live managed database or deployed service; review <code>docs/CLOUD_DEPLOYMENT_GUIDE.md</code> for known limitations before any cloud use.</p></section>
+      </div>
+    </div>
+  </main>
+  <footer><a href="/">UPI Flow home</a> · <a href="/platform">Merchant workspace</a></footer>
+</body>
+</html>

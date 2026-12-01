@@ -247,8 +247,10 @@ describe('Checkout Portal Integration Tests', () => {
       });
 
       assert.ok(html.includes('CustomPay Gateway Checkout'));
-      assert.ok(html.includes('CustomPay Gateway Verified Business'));
-      assert.ok(html.includes('200+ orders verified this month by CustomPay Gateway'));
+      assert.ok(html.includes('Development mode'));
+      assert.ok(html.includes('Payment status is informational; verify settlement independently.'));
+      assert.ok(!html.includes('CustomPay Gateway Verified Business'));
+      assert.ok(!html.includes('orders verified this month'));
       assert.ok(html.includes('CustomPay Gateway Help &amp; Support'));
 
       process.env = { ...origEnv };

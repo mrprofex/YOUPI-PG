@@ -92,12 +92,17 @@ describe('Coin Top-Up Wallet Demo Store Integration Tests', () => {
     assert.equal(res.body.coins, 50);
   });
 
-  test('GET / renders YOUPI Store product page with gateway showcase and demo checkout', async () => {
+  test('GET / renders the UPI Flow local wallet demo and existing checkout controls', async () => {
     const res = await request('/');
     assert.equal(res.status, 200);
-    assert.ok(res.body.includes('Self-Hosted UPI Payment Gateway'));
+    assert.ok(res.body.includes('<title>UPI Flow — Local Checkout Demo</title>'));
+    assert.ok(res.body.includes('Choose a demo top-up'));
+    assert.ok(res.body.includes('RECONCILED'));
+    assert.ok(!res.body.includes('Zero Platform Fees'));
+    assert.ok(!res.body.includes('Payment Verified!'));
     assert.ok(res.body.includes('₹1.00'));
     assert.ok(res.body.includes('/assets/gateway_pc_checkout.png'));
+    assert.ok(res.body.includes('id="btnInitiateCheckout"'));
   });
 
   test('POST /api/checkout initiates payment gateway session and returns checkoutUrl', async () => {
@@ -268,9 +273,10 @@ describe('Coin Top-Up Wallet Demo Store Integration Tests', () => {
   test('GET /wallet renders wallet page with updated balance', async () => {
     const res = await request('/wallet?orderId=COIN-ORD-555');
     assert.equal(res.status, 200);
-    assert.ok(res.body.includes('Customer Account') || res.body.includes('YOUPI Store'));
-    assert.ok(res.body.includes('Top-Up Successful!'));
-    assert.ok(res.body.includes('Current Vault Balance'));
+    assert.ok(res.body.includes('UPI Flow · Demo Wallet'));
+    assert.ok(res.body.includes('Checkout return received'));
+    assert.ok(res.body.includes('Current Demo Wallet Balance'));
+    assert.ok(res.body.includes('signed RECONCILED webhook'));
   });
 
   test('custom top-up: initiates custom amount payment and credits calculated coins on webhook', async () => {
@@ -422,14 +428,15 @@ describe('Coin Top-Up Wallet Demo Store Integration Tests', () => {
     assert.equal(storeInstance.server.walletCoins, initialCoins);
   });
 
-  test('GET /order-success renders verified payment page with parameters', async () => {
+  test('GET /order-success renders a non-authoritative status preview with parameters', async () => {
     const res = await request('/order-success?order_id=ORD-SUCC-123&amount=499.00&utr=998877665544&mode=UPI');
     assert.equal(res.status, 200);
-    assert.ok(res.body.includes('Payment Successful!'));
+    assert.ok(res.body.includes('Payment status preview'));
     assert.ok(res.body.includes('ORD-SUCC-123'));
     assert.ok(res.body.includes('499.00'));
     assert.ok(res.body.includes('998877665544'));
-    assert.ok(res.body.includes('VERIFIED BY YOUPI PG'));
+    assert.ok(res.body.includes('DEMO PREVIEW · NOT PAYMENT PROOF'));
+    assert.ok(res.body.includes('PREVIEW ONLY · NOT RECONCILED'));
   });
 
   test('GET /order-suspicious renders held for review security notice', async () => {
@@ -477,8 +484,8 @@ describe('Coin Top-Up Wallet Demo Store Integration Tests', () => {
     const res = await request('/css/store.css');
     assert.equal(res.status, 200);
     assert.ok(res.headers['content-type'].includes('text/css'));
-    assert.ok(res.body.includes('--primary: #2563eb'));
-    assert.ok(res.body.includes('table-responsive-wrapper'));
+    assert.ok(res.body.includes('--orange: #f27b35'));
+    assert.ok(res.body.includes('.purchase-layout'));
   });
 
   test('GET /js/store.js serves modular client script with proper Content-Type', async () => {

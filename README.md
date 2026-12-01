@@ -1,26 +1,17 @@
 <div align="center">
 
-```
-██╗   ██╗ ██████╗ ██╗   ██╗██████╗ ██╗    ██████╗  ██████╗
-╚██╗ ██╔╝██╔═══██╗██║   ██║██╔══██╗██║    ██╔══██╗██╔════╝
- ╚████╔╝ ██║   ██║██║   ██║██████╔╝██║    ██████╔╝██║  ███╗
-  ╚██╔╝  ██║   ██║██║   ██║██╔═══╝ ██║    ██╔═══╝ ██║   ██║
-   ██║   ╚██████╔╝╚██████╔╝██║     ██║    ██║     ╚██████╔╝
-   ╚═╝    ╚═════╝  ╚═════╝ ╚═╝     ╚═╝    ╚═╝      ╚═════╝
-```
+# UPI Flow
 
-# YOUPI PG V2
-
-### A Self-Hosted UPI Payment Gateway for Merchants
+### A local-first payment integration workspace for developers
 
 **Originally created by [Gaurav](https://github.com/gxurav1710). The project is now maintained by [Zenuxs](https://zenuxs.in).**
-**0% Gateway Fees • Direct-to-Bank Settlement • WhatsApp Pre-Checkout OTP • Bank SMS & Gmail Observers**
+**Sandbox experimentation • Merchant-scoped integrations • Server-side payment verification**
 
 > [!IMPORTANT]
 >
 > ## Research Project — Experimental Use Only
 >
-> **YOUPI PG V2 is an independent, experimental research and learning project. It is not represented as a certified, bank-approved, NPCI-approved, audited, or production-ready payment gateway.** It is published primarily for external developers to study, test, review, and contribute to.
+> **UPI Flow is an independent, experimental research and learning project. It is not represented as a certified, bank-approved, NPCI-approved, audited, or production-ready payment gateway.** The source repository and internal package identifiers remain `YouPI-PG` for compatibility.
 >
 > - **Appropriate scope:** local development, test environments, demos, learning, and carefully controlled experiments. Small projects or early-stage businesses may evaluate it only after independently assessing the risks and their legal/compliance obligations.
 > - **Not for critical payments:** do not rely on it for essential, high-value, high-volume, time-sensitive, or business-critical transactions. Do not use it as the sole source of truth for payment confirmation.
@@ -35,20 +26,15 @@
 
 <br/>
 
-[![Node.js](https://img.shields.io/badge/Node.js-v24%2B%20LTS-339933?style=for-the-badge&logo=node.js&logoColor=white)](https://nodejs.org)
-[![Zero Aggregator Fees](https://img.shields.io/badge/Fees-0%25%20Forever-10b981?style=for-the-badge&logo=cashapp&logoColor=white)](#)
-[![Direct Settlement](https://img.shields.io/badge/Settlement-Instant%20P2P%20Bank-3b82f6?style=for-the-badge&logo=buffer&logoColor=white)](#)
-[![WhatsApp Berry Auth](https://img.shields.io/badge/Auth-WhatsApp%20OTP-25d366?style=for-the-badge&logo=whatsapp&logoColor=white)](#)
-[![SQLite WAL](https://img.shields.io/badge/Database-SQLite%20Native%20WAL-003b57?style=for-the-badge&logo=sqlite&logoColor=white)](#)
-[![Native Android Observer](https://img.shields.io/badge/Android-Kotlin%20Observer%20APK-3ddc84?style=for-the-badge&logo=android&logoColor=white)](#)
-[![Regression Tests](https://img.shields.io/badge/Tests-33%20Curated%20Suites-success?style=for-the-badge&logo=vitest&logoColor=white)](#)
-[![White Label Ready](https://img.shields.io/badge/Branding-100%25%20White--Label-f59e0b?style=for-the-badge&logo=target&logoColor=white)](#)
+[![Node.js](https://img.shields.io/badge/Node.js-%3E%3D24.22.1-339933?style=for-the-badge&logo=node.js&logoColor=white)](https://nodejs.org)
+[![Development](https://img.shields.io/badge/Use-Development%20Only-f47735?style=for-the-badge)](#)
+[![Database](https://img.shields.io/badge/Local%20database-SQLite-003b57?style=for-the-badge&logo=sqlite&logoColor=white)](#)
 
 <br/>
 
 <p align="center">
-  <a href="#-live-product-demos">Live Demos</a> •
-  <a href="#-the-problem-vs-the-youpi-solution">Why YOUPI?</a> •
+  <a href="#-checkout-previews">Checkout Previews</a> •
+  <a href="#-the-problem-vs-the-youpi-solution">Why UPI Flow?</a> •
   <a href="#-architecture-at-a-glance">Architecture</a> •
   <a href="#-key-features--superpowers">Superpowers</a> •
   <a href="#-quickstart-in-60-seconds">Quickstart</a> •
@@ -64,14 +50,14 @@
 
 <br/>
 
-## Live Product Demos
+## Checkout Previews
 
-See **YOUPI PG V2** live in action across Desktop and Mobile checkout flows:
+See the existing **UPI Flow** checkout interface across desktop and mobile layouts:
 
-|                                                                                                                                              Desktop Modal Flow                                                                                                                                               |                                                                                                                  Mobile Drawer & App Switcher                                                                                                                   |
+|                                                                                                                                              Desktop Checkout                                                                                                                                               |                                                                                                                  Mobile Checkout                                                                                                                   |
 | :-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: |
-|                                                        <img src="assets/desktop-demo.gif" width="100%" alt="Desktop Checkout Demo" /><br/><sub>_Full end-to-end checkout: One-script modal, WhatsApp OTP, dynamic vector QR & bank observation._</sub>                                                        |                                    <img src="assets/mobile-demo.gif" width="60%" alt="Mobile Checkout Demo" /><br/><sub>_Ultra-responsive bottom drawer with 1-tap deep-link intent for GPay, PhonePe, Paytm & CRED._</sub>                                     |
-| • **Zero-JS One-Script Trigger**: Auto-binds to `[data-youpi-pay]`<br/>• **WhatsApp Pre-Checkout OTP**: Real-time 6-digit phone verification<br/>• **Dynamic Vector SVG QR**: Pure vector QR code with dual timers<br/>• **Experimental observer-based payment detection**: Instant credit via bank SMS/Gmail | • **Responsive Bottom Drawer**: Native app-feel mobile UI<br/>• **Direct UPI App Deep-Linking**: GPay, PhonePe, Paytm, CRED<br/>• **Real-Time Payment Polling**: Instant status reflection<br/>• **Counter Desk Modalities**: Configurable Cash & Card fallback |
+|                                                        <img src="assets/desktop-demo.gif" width="100%" alt="Desktop Checkout Demo" /><br/><sub>_Checkout interface preview. Observer integrations are disabled in the default local setup._</sub>                                                        |                                    <img src="assets/mobile-demo.gif" width="60%" alt="Mobile Checkout Demo" /><br/><sub>_Responsive checkout layout preview. Do not treat screenshots or browser status as settlement proof._</sub>                                     |
+| • **One-script integration**: Existing `[data-youpi-pay]` SDK trigger<br/>• **Checkout interface**: Dynamic QR and payment instructions<br/>• **Payment status**: Requires server-side verification and reconciliation | • **Responsive layout**: Mobile checkout UI<br/>• **UPI app intents**: Availability varies by device and app<br/>• **Polling**: Reflects application status only<br/>• **Counter modes**: Existing development functionality |
 
 <br/>
 
@@ -83,19 +69,16 @@ See **YOUPI PG V2** live in action across Desktop and Mobile checkout flows:
 
 ## Overview
 
-Traditional payment gateways (Razorpay, Cashfree, PayU, Stripe) lock your revenue into high fees, multi-day settlement delays, and sudden compliance freezes:
+The table below compares the kinds of integrations represented in this repository. It makes no claim about provider fees, settlement speed, account status, or regulatory suitability:
 
-| Comparison Metric               | Traditional Aggregators (Razorpay / Cashfree)      | YOUPI PG (Self-Hosted Sovereign)                                                                                |
+| Comparison Metric               | Traditional Aggregators (Razorpay / Cashfree)      | UPI Flow (Experimental, Self-Hosted)                                                                            |
 | :------------------------------ | :------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------- |
-| **Transaction Fee**             | **2.0% – 3.0% + 18% GST** per transaction          | **0.0% (Zero Fees Forever)**                                                                                    |
-| **Settlement Speed**            | **T+2 to T+3 Business Days** (Holdbacks)           | **Direct transfer; timing and availability depend on the bank and UPI rails**                                   |
-| **Account / Service Risk**      | Depends on provider, bank, and circumstances       | **Not eliminated**; banks can still restrict accounts and this project has no guarantee against holds or review |
-| **Customer Authentication**     | SMS OTP (Costly SMS gateway bills, phone spoofing) | **WhatsApp OTP** (Zero spoofing, verified mobile)                                                               |
-| **Payment Verification**        | Aggregator proprietary webhooks                    | **Bank SMS & Gmail Alerts** parsed in real time                                                                 |
-| **Queue & Mismatch Prevention** | Aggregator pooled virtual accounts                 | **Invariant Single-Slot FIFO UPI Queue**                                                                        |
-| **Branding Control**            | "Secured by Razorpay" badges mandatory             | **100% White-Label** (Your brand, your domain, zero mentions)                                                   |
-| **Offline Retail Till Desk**    | Expensive add-ons / dedicated POS hardware         | **Built-in POS Cash & Card at Till Billing Mode**                                                               |
-| **Deployment Simplicity**       | Proprietary SaaS lock-in                           | **Native Node.js host process** (Zero Docker mandatory)                                                         |
+| **Fees and settlement**         | Provider and bank terms apply                      | No fee or settlement guarantee; independently confirm applicable terms                                           |
+| **Account / service risk**      | Provider, bank, and circumstances dependent        | Not eliminated; this experimental project provides no guarantee against account restrictions                    |
+| **Payment verification**        | Provider-specific signed webhook/API               | Existing observation code is optional; alerts/statuses are not settlement proof                                  |
+| **Queue and duplicate handling**| Provider-specific implementation                   | Existing local queue and attribution logic; cloud concurrency behavior is not certified                          |
+| **Branding**                    | Provider-specific                                  | Configurable in supported UI, not a certification or security claim                                               |
+| **Local operation**             | Provider-hosted                                    | Multi-process local development; cloud deployment readiness remains unverified                                   |
 
 <br/>
 
@@ -103,7 +86,7 @@ Traditional payment gateways (Razorpay, Cashfree, PayU, Stripe) lock your revenu
 
 ## Architecture at a Glance
 
-YOUPI PG is designed to use standard Indian personal or business UPI receiving accounts for payment collection by coupling **pure vector SVG QR codes** with an **automated multi-channel banking observation mesh**.
+The existing YouPI-PG codebase includes vector QR checkout, observer integrations and a payment verification pipeline. In this UPI Flow setup, live banking observers and real-money activity remain disabled; use synthetic tests.
 
 ```mermaid
 flowchart LR
@@ -162,7 +145,7 @@ No more fake orders, bot spam, or fraudulent phone numbers. Before a customer ca
 
 ### 3. Deterministic Single-Slot FIFO Queue Engine
 
-Because standard UPI alerts do not carry arbitrary merchant metadata, multiple concurrent transactions with identical amounts could create attribution confusion. YOUPI PG solves this with a mathematical invariant:
+Because standard UPI alerts do not carry arbitrary merchant metadata, multiple concurrent transactions with identical amounts could create attribution confusion. The existing code attempts to constrain this through its slot and attribution logic; that behavior is not a guarantee of settlement or production safety:
 
 - **Only ONE customer can pay on a VPA at a time.**
 - Other buyers wait in a database-backed FIFO queue with live position streaming.
@@ -277,7 +260,7 @@ _(The default `.env` is pre-configured for localhost out of the box)._
 
 ### 3. Start the Services
 
-On first launch, YOUPI PG automatically provisions `data/youpi_pg.sqlite`, creates the directory if missing, and executes idempotent migrations and baseline seeds. No manual database setup is required:
+On first local launch, the existing application provisions `data/youpi_pg.sqlite`, creates the directory if missing, and runs its SQLite migrations and baseline seeds:
 
 ```bash
 npm run dev
@@ -287,8 +270,10 @@ npm start
 
 The services can then be accessed at the following local addresses:
 
+- **Merchant Login / Signup:** [`http://localhost:6001/`](http://localhost:6001/)
+- **Merchant Workspace:** [`http://localhost:6001/platform`](http://localhost:6001/platform)
+- **Operator Admin Dashboard:** [`http://localhost:6001/admin`](http://localhost:6001/admin)
 - **Control Center Supervisor:** [`http://localhost:8090`](http://localhost:8090)
-- **Merchant Admin Panel:** [`http://localhost:6001`](http://localhost:6001)
 - **YOUPI Showcase Demo Store:** [`http://localhost:5000`](http://localhost:5000)
 - **Payment REST API:** [`http://localhost:6100`](http://localhost:6100)
 - **Customer Checkout Portal:** [`http://localhost:7000`](http://localhost:7000)
@@ -303,7 +288,7 @@ npm test
 
 ```text
 ============================================================
- YOUPI PG V2 — FULL REGRESSION TEST RUNNER
+ UPI Flow — FULL REGRESSION TEST RUNNER
 Running 31 curated test suites...
 ============================================================
 [1/31] Testing packages/common/src/__tests__/common.test.js...  PASS (0.22s)
@@ -320,12 +305,12 @@ Running 31 curated test suites...
 
 ## Universal Merchant Integration
 
-YOUPI PG can be integrated into a website, web application, or e-commerce store using the following steps.
+The existing payment API can be integrated into a website, web application, or e-commerce store using the following steps.
 
 ### Step 1: Add the Universal Script to your `<head>`
 
 ```html
-<!-- Official YOUPI PG Universal Integration Script -->
+<!-- UPI Flow checkout integration script -->
 <script
   src="https://pay.yourdomain.com/youpi.js"
   data-youpi-key="YOUR_MERCHANT_PUBLIC_KEY"
@@ -344,7 +329,7 @@ Add `data-youpi-pay` attributes to any existing HTML button:
   data-amount="499.00"
   data-currency="INR"
 >
-  Buy Now with YOUPI PG
+  Continue to UPI Flow checkout
 </button>
 ```
 
@@ -559,7 +544,7 @@ func youpiWebhookHandler(w http.ResponseWriter, r *http.Request) {
 
 ## Tri-Channel Observation Mesh
 
-YOUPI PG confirms payments without expensive commercial banking APIs using a triple-layer observation pipeline:
+The existing verification pipeline can process configured observation sources. This repository does not provide an authorised payment provider or guarantee settlement:
 
 ```text
               CUSTOMER SCANS & PAYS VIA UPI
@@ -648,9 +633,14 @@ Deep-dive engineering manuals and operational runbooks are available in the [`/d
 | [`ARCHITECTURE.md`](ARCHITECTURE.md)                                       | **Canonical System Architecture & Engineering Blueprint**  |
 | [`docs/INSTALLATION.md`](docs/INSTALLATION.md)                             | Host installation, prerequisites & environment setup       |
 | [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md)                           | Environment configuration variables & secret management    |
+| [`docs/PERSONAL_SETUP.md`](docs/PERSONAL_SETUP.md)                          | Loopback-only personal Windows development setup           |
+| [`docs/WEBSITE_INTEGRATION.md`](docs/WEBSITE_INTEGRATION.md)               | Central gateway, per-website merchants, and checkout flow  |
+| [`docs/EXPRESS_INTEGRATION.md`](docs/EXPRESS_INTEGRATION.md)               | Express payment creation and safe webhook receiver example |
+| [`docs/NEXTJS_INTEGRATION.md`](docs/NEXTJS_INTEGRATION.md)                 | Next.js App Router integration pattern                     |
+| [`docs/LOCAL_TESTING.md`](docs/LOCAL_TESTING.md)                           | Synthetic-only tests and observer-disabled limitations    |
 | [`docs/ANDROID_MOBILE_APP.md`](docs/ANDROID_MOBILE_APP.md)                 | Native Android Kotlin Observer APK guide & permissions     |
 | [`docs/OBSERVERS_SETUP.md`](docs/OBSERVERS_SETUP.md)                       | Complete setup for Gmail, Google Messages & Android        |
-| [`docs/MERCHANT_INTEGRATION.md`](docs/MERCHANT_INTEGRATION.md)             | Full developer integration guide, SDK methods & webhooks   |
+| [`docs/MERCHANT_INTEGRATION.md`](docs/MERCHANT_INTEGRATION.md)             | Existing merchant integration reference                    |
 | [`docs/WHITE_LABEL.md`](docs/WHITE_LABEL.md)                               | White-label branding customizer, domains & Cloudflare      |
 | [`docs/OPERATIONS_TROUBLESHOOTING.md`](docs/OPERATIONS_TROUBLESHOOTING.md) | Production operations, logs, diagnostics & troubleshooting |
 | [`PAYMENT_INTEGRATION_GUIDE.md`](PAYMENT_INTEGRATION_GUIDE.md)             | Fins & Wings manual UPI checkout, webhook, and admin verification flow |
@@ -670,7 +660,7 @@ See [`LICENSE`](LICENSE) for the actual license terms. A license to use the code
 
 <div align="center">
 
-### YOUPI PG
+### UPI Flow
 
 **Self-hosted payment infrastructure with direct UPI settlement.**
 

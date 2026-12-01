@@ -1,14 +1,9 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HelpServer } from './server.js';
-import { getDatabase, runMigrations } from '@youpi/db';
-
 export function startHelpServer(port = null, options = {}) {
   const finalPort = port || Number(process.env.HELP_PORTAL_PORT || 3000);
-  const db = options.db || getDatabase();
-  runMigrations(db);
-
-  const helpServer = new HelpServer({ db, ...options });
+  const helpServer = new HelpServer(options);
   const rawServer = helpServer.createServer();
 
   // Bind to loopback unless explicitly overridden. These services hold admin/observer
@@ -21,7 +16,9 @@ export function startHelpServer(port = null, options = {}) {
       console.log(`[Payment Help Portal] Server listening on port ${finalPort}`);
       resolve({
         port: finalPort,
-        close: () => new Promise(cb => instance.close(cb))
+        close: () => new Promise((resolve, reject) => {
+          instance.close(err => err ? reject(err) : resolve());
+        })
       });
     });
   });
@@ -29,5 +26,5 @@ export function startHelpServer(port = null, options = {}) {
 
 // Auto-run if executed directly as main script
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  startHelpServer();
+  startHelpServer().catch(() => {});
 }

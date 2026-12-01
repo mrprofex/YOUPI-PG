@@ -2,11 +2,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
-import { getCoinStoreWebhookSecret, LEGACY_DEFAULT_WEBHOOK_SECRET, resolveDefaultBranding } from '@youpi/common';
+import {
+  decryptAtRest,
+  encryptAtRest,
+  getCoinStoreWebhookSecret,
+  LEGACY_DEFAULT_WEBHOOK_SECRET,
+  resolveDefaultBranding
+} from '@youpi/common';
 import { getDatabase } from './database.js';
-import { MerchantRepository } from './repositories/merchant.repository.js';
-import { ReceivingAccountRepository } from './repositories/receiving-account.repository.js';
-import { CustomerRepository } from './repositories/customer.repository.js';
+import { hashApiKey, MerchantRepository } from './repositories/merchant.repository.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -16,7 +20,7 @@ const __dirname = path.dirname(__filename);
  * @param {import('./database.js').Database} [targetDb]
  */
 export function runMigrations(targetDb) {
-  const db = targetDb || getDatabase();
+  const db = targetDb || getDatabase({ autoMigrate: false });
   const schemaPath = path.join(__dirname, 'sqlite-schema.sql');
   const schemaSql = fs.readFileSync(schemaPath, 'utf8');
 
@@ -49,6 +53,10 @@ export function runMigrations(targetDb) {
 
   // Fallback alter columns if customers/sessions table exists without new columns
   try { db.exec("ALTER TABLE merchants ADD COLUMN api_key_hash TEXT;"); } catch {}
+  try { db.exec("ALTER TABLE merchants ADD COLUMN owner_user_id TEXT REFERENCES platform_users(id) ON DELETE SET NULL;"); } catch {}
+  try { db.exec("ALTER TABLE merchants ADD COLUMN website_url TEXT;"); } catch {}
+  try { db.exec("ALTER TABLE merchants ADD COLUMN status TEXT NOT NULL DEFAULT 'ACTIVE';"); } catch {}
+  try { db.exec("ALTER TABLE merchants ADD COLUMN api_secret_hash TEXT;"); } catch {}
   try { db.exec("ALTER TABLE customers ADD COLUMN email TEXT;"); } catch {}
   try { db.exec("ALTER TABLE customers ADD COLUMN mobile_number TEXT;"); } catch {}
   try { db.exec("ALTER TABLE customers ADD COLUMN otp_code TEXT;"); } catch {}
@@ -172,57 +180,102 @@ export function runMigrations(targetDb) {
 
   // Seed default merchant if empty
   const merchantRepo = new MerchantRepository(db);
-  const existing = merchantRepo.findAll();
+  const existingRows = db.query(`
+    SELECT * FROM merchants
+    ORDER BY CASE WHEN id = '00000000-0000-0000-0000-000000000001' THEN 0 ELSE 1 END, created_at ASC
+  `);
 
   let defaultMerchant;
-  if (existing.length === 0) {
+  if (existingRows.length === 0) {
     const branding = resolveDefaultBranding();
-    const businessName = process.env.DEFAULT_MERCHANT_NAME || 'YOUPI Demo Store';
+    const businessName = process.env.DEFAULT_MERCHANT_NAME || 'UPI Flow Demo Store';
     const slug = process.env.DEFAULT_MERCHANT_SLUG || 'demo-store';
-    const contactEmail = process.env.DEFAULT_SUPPORT_EMAIL || 'merchant@youpi.local';
-    const contactPhone = process.env.DEFAULT_SUPPORT_PHONE || '9876543210';
-
-    defaultMerchant = merchantRepo.create({
-      id: '00000000-0000-0000-0000-000000000001',
+    const contactEmail = process.env.DEFAULT_SUPPORT_EMAIL || 'merchant@upiflow.local';
+    const contactPhone = process.env.DEFAULT_SUPPORT_PHONE || '';
+    const now = new Date().toISOString();
+    const webhookSecret = getCoinStoreWebhookSecret();
+    db.execute(`
+      INSERT INTO merchants (
+        id, business_name, slug, contact_email, contact_phone, webhook_url,
+        webhook_secret, api_key_hash, branding, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `, [
+      '00000000-0000-0000-0000-000000000001',
       businessName,
       slug,
       contactEmail,
       contactPhone,
-      webhookUrl: process.env.COIN_STORE_WEBHOOK_URL || 'http://localhost:5000/api/webhook',
-      webhookSecret: getCoinStoreWebhookSecret(),
-      branding: {
+      process.env.COIN_STORE_WEBHOOK_URL || 'http://localhost:5000/api/webhook',
+      encryptAtRest(webhookSecret),
+      hashApiKey(webhookSecret),
+      JSON.stringify({
         appName: branding.appName,
         primaryColor: branding.primaryColor,
         logoUrl: branding.logoUrl,
         trustBadgeText: branding.trustBadgeText,
         footerGuarantee: branding.footerGuarantee
-      }
-    });
+      }),
+      now,
+      now
+    ]);
+    defaultMerchant = merchantRepo.mapRow(db.queryOne('SELECT * FROM merchants WHERE id = ?', [
+      '00000000-0000-0000-0000-000000000001'
+    ]));
   } else {
-    defaultMerchant = existing[0];
+    defaultMerchant = merchantRepo.mapRow(existingRows[0]);
     if (!defaultMerchant.webhookSecret) {
-      merchantRepo.update(defaultMerchant.id, {
-        webhookUrl: 'http://localhost:5000/api/webhook',
-        webhookSecret: getCoinStoreWebhookSecret()
-      });
+      const webhookSecret = getCoinStoreWebhookSecret();
+      db.execute(`
+        UPDATE merchants
+        SET webhook_url = ?, webhook_secret = ?, api_key_hash = ?, updated_at = ?
+        WHERE id = ?
+      `, [
+        'http://localhost:5000/api/webhook',
+        encryptAtRest(webhookSecret),
+        hashApiKey(webhookSecret),
+        new Date().toISOString(),
+        defaultMerchant.id
+      ]);
     } else if (defaultMerchant.webhookSecret === LEGACY_DEFAULT_WEBHOOK_SECRET) {
       // Older installs were seeded with a publicly known secret: rotate it.
-      merchantRepo.update(defaultMerchant.id, { webhookSecret: getCoinStoreWebhookSecret() });
+      const webhookSecret = getCoinStoreWebhookSecret();
+      db.execute(`
+        UPDATE merchants
+        SET webhook_secret = ?, api_key_hash = ?, updated_at = ?
+        WHERE id = ?
+      `, [
+        encryptAtRest(webhookSecret),
+        hashApiKey(webhookSecret),
+        new Date().toISOString(),
+        defaultMerchant.id
+      ]);
       console.warn('[migrate] Rotated the default merchant webhook secret away from the legacy public value. Update your merchant webhook verifier.');
+    }
+    if (!defaultMerchant.webhookSecret || defaultMerchant.webhookSecret === LEGACY_DEFAULT_WEBHOOK_SECRET) {
+      defaultMerchant = merchantRepo.mapRow(db.queryOne('SELECT * FROM merchants WHERE id = ?', [defaultMerchant.id]));
     }
   }
 
   // Seed default UPI receiving account if none
-  const accountRepo = new ReceivingAccountRepository(db);
-  const accounts = accountRepo.findByMerchantId(defaultMerchant.id);
-  if (accounts.length === 0) {
-    accountRepo.create({
-      id: '00000000-0000-0000-0000-000000000002',
-      merchantId: defaultMerchant.id,
-      upiId: 'merchant@upi',
-      payeeName: defaultMerchant.businessName,
-      isActive: true
-    });
+  const accountCount = db.queryOne(
+    'SELECT COUNT(*) AS count FROM payment_receiving_accounts WHERE merchant_id = ?',
+    [defaultMerchant.id]
+  );
+  if (Number(accountCount?.count || 0) === 0) {
+    const now = new Date().toISOString();
+    db.execute(`
+      INSERT INTO payment_receiving_accounts (
+        id, merchant_id, upi_id, payee_name, is_merchant_enabled, is_active,
+        is_slot_busy, current_active_session_id, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, 1, 1, 0, NULL, ?, ?)
+    `, [
+      '00000000-0000-0000-0000-000000000002',
+      defaultMerchant.id,
+      'merchant@upi',
+      defaultMerchant.businessName,
+      now,
+      now
+    ]);
   }
 
   // Demo customer seeding is opt-in and never carries real personal data.
@@ -230,16 +283,22 @@ export function runMigrations(targetDb) {
   // email, and flagged the phone as verified — shipping someone's PII (and a pre-authorised
   // OTP login identity) into every merchant deployment.
   if (process.env.YOUPI_SEED_DEMO_CUSTOMER === 'true') {
-    const customerRepo = new CustomerRepository(db);
     const demoMobile = '9000000000';
-    if (!customerRepo.findByMobile(demoMobile)) {
-      customerRepo.create({
-        id: '00000000-0000-0000-0000-000000000002',
-        name: 'Demo Customer',
-        email: 'demo-customer@youpi.local',
-        mobileNumber: demoMobile,
-        isPhoneVerified: false
-      });
+    const existingDemo = db.queryOne('SELECT id FROM customers WHERE mobile_number = ?', [demoMobile]);
+    if (!existingDemo) {
+      const now = new Date().toISOString();
+      db.execute(`
+        INSERT INTO customers (
+          id, name, email, mobile_number, is_phone_verified, status, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, 0, 'ACTIVE', ?, ?)
+      `, [
+        '00000000-0000-0000-0000-000000000002',
+        'Demo Customer',
+        'demo-customer@youpi.local',
+        demoMobile,
+        now,
+        now
+      ]);
     }
   }
 

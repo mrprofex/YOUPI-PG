@@ -3,8 +3,8 @@
  */
 
 export const DefaultBranding = Object.freeze({
-  appName: 'YOUPI PG',
-  primaryColor: '#2563eb',
+  appName: 'UPI Flow',
+  primaryColor: '#f47735',
   logoUrl: null
 });
 

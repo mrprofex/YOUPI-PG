@@ -27,6 +27,17 @@ export class ProcessManager extends EventEmitter {
         pid: null
       },
       {
+        id: 'payment-worker',
+        name: 'Payment Background Worker',
+        script: path.join(rootDir, 'apps/payment-api/src/worker.js'),
+        port: Number(process.env.WORKER_HEALTH_PORT || 8081),
+        healthPath: '/health',
+        child: null,
+        status: 'STOPPED',
+        startTime: null,
+        pid: null
+      },
+      {
         id: 'checkout-portal',
         name: 'Checkout Portal',
         script: path.join(rootDir, 'apps/checkout-portal/src/index.js'),
@@ -72,7 +83,7 @@ export class ProcessManager extends EventEmitter {
       },
       {
         id: 'coin-wallet-store',
-        name: 'YOUPI Showcase Store (Demo)',
+        name: 'UPI Flow Showcase Store (Demo)',
         script: path.join(rootDir, 'apps/coin-wallet-store/src/index.js'),
         port: Number(process.env.COIN_STORE_PORT || 5000),
         healthPath: '/health',
@@ -126,6 +137,10 @@ export class ProcessManager extends EventEmitter {
   async startService(id) {
     const svc = this.getService(id);
     if (!svc) throw new Error(`Unknown service: ${id}`);
+    const observerChannel = (process.env.YOUPI_OBSERVER_CHANNEL || 'DISABLED').toUpperCase();
+    if (observerChannel === 'DISABLED' && (svc.id === 'gmail-observer' || svc.id === 'sms-observer')) {
+      throw new Error(`Cannot start ${svc.id}: observer services are disabled.`);
+    }
     if (svc.stopPromise) await svc.stopPromise;
     if (svc.status === 'RUNNING' && svc.child) return svc;
 
@@ -163,7 +178,13 @@ export class ProcessManager extends EventEmitter {
 
     const child = fork(svc.script, [], {
       execArgv: [...process.execArgv, ...execArgv],
-      env: { ...freshEnv, ...process.env, ...supervisorOverrides, PORT: svc.port.toString() },
+      env: {
+        ...freshEnv,
+        ...process.env,
+        ...supervisorOverrides,
+        ...(svc.id === 'payment-api' ? { YOUPI_BACKGROUND_MODE: 'SEPARATE_WORKER' } : {}),
+        PORT: svc.port.toString()
+      },
       stdio: ['ignore', 'pipe', 'pipe', 'ipc']
     });
 
@@ -254,9 +275,13 @@ export class ProcessManager extends EventEmitter {
    * Starts all managed services.
    */
   async startAll() {
-    const observerChannel = (process.env.YOUPI_OBSERVER_CHANNEL || 'ALL').toUpperCase();
+    const observerChannel = (process.env.YOUPI_OBSERVER_CHANNEL || 'DISABLED').toUpperCase();
     for (const svc of this.services) {
       if (svc.legacy && process.env.ENABLE_LEGACY_CHROME_OBSERVERS !== 'true') {
+        continue;
+      }
+      if (observerChannel === 'DISABLED' && (svc.id === 'gmail-observer' || svc.id === 'sms-observer')) {
+        this.appendLog(svc.id, 'system', 'Skipping observer (YOUPI_OBSERVER_CHANNEL=DISABLED)');
         continue;
       }
       if (svc.id === 'gmail-observer' && observerChannel === 'SMS_ONLY') {

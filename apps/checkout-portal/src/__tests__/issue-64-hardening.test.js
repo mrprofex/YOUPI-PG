@@ -121,8 +121,9 @@ describe('Issue #64 hardening: returnUrl, branding sinks, postMessage, framing',
       assert.ok(checkoutView.includes("phoneBox.innerHTML = `<strong>Phone:</strong> ${escapeHtml(info.supportMobiles.join(', '))}`;"));
     });
 
-    test('appName no longer reaches innerHTML unescaped', () => {
-      assert.ok(checkoutView.includes('Secured by ${escapeHtml(appName)}'));
+    test('legal disclaimer does not interpolate merchant branding into innerHTML', () => {
+      assert.ok(checkoutView.includes('Payment status is informational and is not proof of settlement.'));
+      assert.equal(checkoutView.includes('Secured by ${escapeHtml(appName)}'), false);
       assert.equal(checkoutView.includes('Secured by ${appName}'), false);
     });
 

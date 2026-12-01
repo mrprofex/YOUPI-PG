@@ -343,13 +343,13 @@ describe('resolveDefaultBranding', () => {
     delete process.env.DEFAULT_FOOTER_GUARANTEE;
 
     const b = resolveDefaultBranding();
-    assert.equal(b.appName, 'YOUPI PG');
-    assert.equal(b.primaryColor, '#2563eb');
-    assert.equal(b.supportEmail, 'support@youpi.local');
-    assert.equal(b.supportPhone, '9876543210');
+    assert.equal(b.appName, 'UPI Flow');
+    assert.equal(b.primaryColor, '#f47735');
+    assert.equal(b.supportEmail, 'support@upiflow.local');
+    assert.equal(b.supportPhone, '');
     assert.equal(b.logoUrl, null);
-    assert.equal(b.trustBadgeText, 'YOUPI PG Verified Business');
-    assert.equal(b.footerGuarantee, '100% Payment Protection by YOUPI PG');
+    assert.equal(b.trustBadgeText, 'Development mode');
+    assert.equal(b.footerGuarantee, 'Payment status is informational and is not proof of settlement.');
   });
 
   test('honors environment variable overrides', () => {
@@ -379,8 +379,8 @@ describe('resolveDefaultBranding', () => {
 
     const b = resolveDefaultBranding({ appName: 'MerchantBrand' });
     assert.equal(b.appName, 'MerchantBrand');
-    assert.equal(b.trustBadgeText, 'MerchantBrand Verified Business');
-    assert.equal(b.footerGuarantee, '100% Payment Protection by MerchantBrand');
+    assert.equal(b.trustBadgeText, 'Development mode');
+    assert.equal(b.footerGuarantee, 'Payment status is informational and is not proof of settlement.');
 
     // Restore environment
     process.env = { ...origEnv };

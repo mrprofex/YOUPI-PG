@@ -16,6 +16,8 @@
     "start": "node scripts/start.js",
     "start:prod": "node scripts/start.js",
     "start:prod:api": "node apps/payment-api/src/index.js",
+    "start:worker": "node apps/payment-api/src/worker.js",
+    "db:migrate:postgres": "node packages/db/src/migrate-postgres.js",
     "dev": "node scripts/dev.js",
     "test": "node scripts/test-all.js",
     "test:all": "node scripts/test-all.js",

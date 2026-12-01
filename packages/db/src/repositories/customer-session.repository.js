@@ -23,7 +23,49 @@ export class CustomerSessionRepository {
    *   ttlHours?: number
    * }} data
    */
-  create(data) {
+  create(...args) {
+    return this.db.isPostgres
+      ? this._createPostgres(...args)
+      : this._createSqlite(...args);
+  }
+
+  async _createPostgres(data) {
+    const id = crypto.randomUUID();
+    const token = `csess_${crypto.randomBytes(32).toString('hex')}`;
+    const ttlHours = data.ttlHours || 720; // 30 days default
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + ttlHours * 3600 * 1000);
+
+    const sql = `
+      INSERT INTO customer_sessions (id, customer_id, token, expires_at, is_active, ip_address, user_agent, created_at, updated_at)
+      VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?)
+    `;
+
+    // The bearer token is returned to the client once and never read back from the database,
+    // so only a keyed blind index is stored. A database dump therefore cannot be replayed
+    // as valid sessions, which a plaintext (or plain-hashed) column would allow.
+    await this.db.executeAsync(sql, [
+      id,
+      data.customerId,
+      blindIndex(token, INDEX_NS),
+      expiresAt.toISOString(),
+      data.ipAddress || null,
+      data.userAgent || null,
+      now.toISOString(),
+      now.toISOString()
+    ]);
+
+    return {
+      id,
+      customerId: data.customerId,
+      token,
+      expiresAt,
+      isActive: true,
+      createdAt: now
+    };
+  }
+
+  _createSqlite(data) {
     const id = crypto.randomUUID();
     const token = `csess_${crypto.randomBytes(32).toString('hex')}`;
     const ttlHours = data.ttlHours || 720; // 30 days default
@@ -64,7 +106,83 @@ export class CustomerSessionRepository {
    * @param {string} token
    * @returns {{ session: any, customer: any } | null}
    */
-  findByToken(token) {
+  findByToken(...args) {
+    return this.db.isPostgres
+      ? this._findByTokenPostgres(...args)
+      : this._findByTokenSqlite(...args);
+  }
+
+  async _findByTokenPostgres(token) {
+    if (!token || typeof token !== 'string') return null;
+
+    const row = await this.db.queryOneAsync(
+      'SELECT * FROM customer_sessions WHERE token = ? AND is_active = 1',
+      [blindIndex(token, INDEX_NS)]
+    );
+
+    // Rows written before index-only storage held the raw token.
+    if (!row && typeof token === 'string' && token.startsWith('csess_') && token.length < 100) {
+      const legacy = await this.db.queryOneAsync(
+        'SELECT * FROM customer_sessions WHERE token = ? AND is_active = 1',
+        [token]
+      );
+      if (legacy) {
+        // Re-index on first successful use so the plaintext row does not linger.
+        try {
+          await this.db.executeAsync('UPDATE customer_sessions SET token = ? WHERE id = ?', [blindIndex(token, INDEX_NS), legacy.id]);
+        } catch {}
+        return await this.findByToken(token);
+      }
+    }
+
+    if (!row) return null;
+
+    const expiresAt = new Date(row.expires_at);
+    if (expiresAt.getTime() <= Date.now()) {
+      // Mark expired
+      try {
+        await this.db.executeAsync('UPDATE customer_sessions SET is_active = 0, updated_at = ? WHERE id = ?', [
+          new Date().toISOString(),
+          row.id
+        ]);
+      } catch {}
+      return null;
+    }
+
+    const session = {
+      id: row.id,
+      customerId: row.customer_id,
+      expiresAt,
+      isActive: Boolean(row.is_active),
+      createdAt: new Date(row.created_at)
+    };
+
+    let customer = null;
+    if (this.customerRepo) {
+      customer = this.customerRepo.findById(row.customer_id);
+    } else {
+      const custRow = await this.db.queryOneAsync('SELECT * FROM customers WHERE id = ?', [row.customer_id]);
+      if (custRow) {
+        customer = {
+          id: custRow.id,
+          name: custRow.name,
+          email: custRow.email,
+          mobileNumber: custRow.mobile_number,
+          status: custRow.status,
+          createdAt: new Date(custRow.created_at),
+          updatedAt: new Date(custRow.updated_at)
+        };
+      }
+    }
+
+    if (!customer || customer.status !== 'ACTIVE') {
+      return null;
+    }
+
+    return { session, customer };
+  }
+
+  _findByTokenSqlite(token) {
     if (!token || typeof token !== 'string') return null;
 
     const row = this.db.queryOne(
@@ -139,7 +257,28 @@ export class CustomerSessionRepository {
    * @param {string} token
    * @returns {boolean}
    */
-  revokeToken(token) {
+  revokeToken(...args) {
+    return this.db.isPostgres
+      ? this._revokeTokenPostgres(...args)
+      : this._revokeTokenSqlite(...args);
+  }
+
+  async _revokeTokenPostgres(token) {
+    if (!token) return false;
+    const now = new Date().toISOString();
+    await this.db.executeAsync(
+      'UPDATE customer_sessions SET is_active = 0, updated_at = ? WHERE token = ?',
+      [now, blindIndex(token, INDEX_NS)]
+    );
+    // Also clear any legacy plaintext row so logout always revokes.
+    await this.db.executeAsync(
+      'UPDATE customer_sessions SET is_active = 0, updated_at = ? WHERE token = ?',
+      [now, token]
+    );
+    return true;
+  }
+
+  _revokeTokenSqlite(token) {
     if (!token) return false;
     const now = new Date().toISOString();
     this.db.execute(
@@ -158,7 +297,22 @@ export class CustomerSessionRepository {
    * Revokes all active sessions for a customer.
    * @param {string} customerId
    */
-  revokeAllForCustomer(customerId) {
+  revokeAllForCustomer(...args) {
+    return this.db.isPostgres
+      ? this._revokeAllForCustomerPostgres(...args)
+      : this._revokeAllForCustomerSqlite(...args);
+  }
+
+  async _revokeAllForCustomerPostgres(customerId) {
+    if (!customerId) return;
+    const now = new Date().toISOString();
+    await this.db.executeAsync(
+      'UPDATE customer_sessions SET is_active = 0, updated_at = ? WHERE customer_id = ?',
+      [now, customerId]
+    );
+  }
+
+  _revokeAllForCustomerSqlite(customerId) {
     if (!customerId) return;
     const now = new Date().toISOString();
     this.db.execute(
@@ -171,7 +325,21 @@ export class CustomerSessionRepository {
    * Returns count of currently active sessions.
    * @returns {number}
    */
-  countActive() {
+  countActive(...args) {
+    return this.db.isPostgres
+      ? this._countActivePostgres(...args)
+      : this._countActiveSqlite(...args);
+  }
+
+  async _countActivePostgres() {
+    const row = await this.db.queryOneAsync(
+      'SELECT COUNT(*) as c FROM customer_sessions WHERE is_active = 1 AND expires_at > ?',
+      [new Date().toISOString()]
+    );
+    return row?.c || 0;
+  }
+
+  _countActiveSqlite() {
     const row = this.db.queryOne(
       'SELECT COUNT(*) as c FROM customer_sessions WHERE is_active = 1 AND expires_at > ?',
       [new Date().toISOString()]

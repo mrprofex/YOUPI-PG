@@ -24,6 +24,8 @@ function runDev(t, { envFile, shellEnv = {} } = {}) {
   fs.mkdirSync(path.join(root, 'node_modules', '@youpi'), { recursive: true });
   fs.symlinkSync(path.join(root, 'packages', 'common'), path.join(root, 'node_modules', '@youpi', 'common'),
     process.platform === 'win32' ? 'junction' : 'dir');
+  fs.symlinkSync(path.join(repoRoot, 'node_modules', 'pg'), path.join(root, 'node_modules', 'pg'),
+    process.platform === 'win32' ? 'junction' : 'dir');
   fs.mkdirSync(path.join(root, 'scripts'));
   fs.copyFileSync(path.join(repoRoot, 'scripts', 'dev.js'), path.join(root, 'scripts', 'dev.js'));
   fs.mkdirSync(path.join(root, 'apps', 'control-center', 'src'), { recursive: true });
@@ -40,7 +42,10 @@ console.log('CHILD_CONFIG ' + JSON.stringify({
   merchant: db.queryOne('SELECT business_name FROM merchants').business_name,
   port: Number(process.env.PAYMENT_API_PORT || 6100),
   nodeEnv: process.env.NODE_ENV,
-  mode: process.env.YOUPI_MODE
+  mode: process.env.YOUPI_MODE,
+  bindHost: process.env.YOUPI_BIND_HOST,
+  observerChannel: process.env.YOUPI_OBSERVER_CHANNEL,
+  tunnelDisabled: process.env.YOUPI_DISABLE_CLOUDFLARE_TUNNEL
 }));
 db.close();
 `);
@@ -56,7 +61,10 @@ export async function startControlCenter() {
     merchant: db.queryOne('SELECT business_name FROM merchants').business_name,
     port: manager.getService('payment-api').port,
     nodeEnv: process.env.NODE_ENV,
-    mode: process.env.YOUPI_MODE
+    mode: process.env.YOUPI_MODE,
+    bindHost: process.env.YOUPI_BIND_HOST,
+    observerChannel: process.env.YOUPI_OBSERVER_CHANNEL,
+    tunnelDisabled: process.env.YOUPI_DISABLE_CLOUDFLARE_TUNNEL
   }));
   manager.on('log', entry => console.log(entry.line));
   manager.startAll = async () => {
@@ -105,7 +113,10 @@ test('dev loads root .env before migrating and constructing the service registry
     merchant: 'Configured Fixture Merchant',
     port: 16100,
     nodeEnv: 'development',
-    mode: 'localhost'
+    mode: 'localhost',
+    bindHost: '127.0.0.1',
+    observerChannel: 'DISABLED',
+    tunnelDisabled: 'true'
   });
   assert.deepEqual(child, parent, 'supervisor and child must share the configured database and defaults');
   assert.equal(defaultDatabaseExists, false, 'dev must not migrate an unintended default database');
@@ -126,12 +137,15 @@ test('dev still starts with shared defaults when .env is absent', t => {
     merchant: 'YOUPI Demo Store',
     port: 6100,
     nodeEnv: 'development',
-    mode: 'localhost'
+    mode: 'localhost',
+    bindHost: '127.0.0.1',
+    observerChannel: 'DISABLED',
+    tunnelDisabled: 'true'
   });
   assert.deepEqual(child, parent);
 });
 
-test('explicit shell configuration retains priority over .env and dev defaults', t => {
+test('dev launcher keeps local-only mode when shell variables request production or public binding', t => {
   const { parent, child, defaultDatabaseExists } = runDev(t, {
     envFile: `${configuredEnv}\nNODE_ENV=development\nYOUPI_MODE=localhost\n`,
     shellEnv: {
@@ -139,15 +153,21 @@ test('explicit shell configuration retains priority over .env and dev defaults',
       DEFAULT_MERCHANT_NAME: 'Shell Fixture Merchant',
       PAYMENT_API_PORT: '17100',
       NODE_ENV: 'production',
-      YOUPI_MODE: 'production'
+      YOUPI_MODE: 'production',
+      YOUPI_BIND_HOST: '0.0.0.0',
+      YOUPI_OBSERVER_CHANNEL: 'ALL',
+      YOUPI_DISABLE_CLOUDFLARE_TUNNEL: 'false'
     }
   });
   assert.deepEqual(parent, {
     database: path.join('data', 'shell.sqlite'),
     merchant: 'Shell Fixture Merchant',
     port: 17100,
-    nodeEnv: 'production',
-    mode: 'production'
+    nodeEnv: 'development',
+    mode: 'localhost',
+    bindHost: '127.0.0.1',
+    observerChannel: 'DISABLED',
+    tunnelDisabled: 'true'
   });
   assert.deepEqual(child, parent);
   assert.equal(defaultDatabaseExists, false);

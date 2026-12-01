@@ -20,6 +20,9 @@ const cache = new Map();
 export function resolveSecret(name, envVar) {
   const fromEnv = envVar ? (process.env[envVar] || '').trim() : '';
   if (fromEnv) return fromEnv;
+  if (process.env.VERCEL || String(process.env.DATABASE_URL || '').trim()) {
+    throw new Error(`${envVar || name} must be configured as a cloud environment variable; persistent local secret files are unavailable.`);
+  }
   if (cache.has(name)) return cache.get(name);
 
   const file = path.join(SECRETS_DIR, name);

@@ -2,8 +2,12 @@ import { createPaymentApp } from './src/index.js';
 
 // Vercel invokes this module as a request handler. The native gateway router is
 // reused unchanged; no payment rules are duplicated in the adapter.
-const app = createPaymentApp();
+const appPromise = createPaymentApp(null, {
+  startBackgroundTasks: false,
+  enableObserverPolling: false
+});
 
-export default function handler(req, res) {
+export default async function handler(req, res) {
+  const app = await appPromise;
   return app.rawServer.emit('request', req, res);
 }

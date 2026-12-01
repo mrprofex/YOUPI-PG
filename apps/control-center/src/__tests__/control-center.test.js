@@ -76,9 +76,10 @@ describe('Control Center Supervisor Integration Tests', () => {
     const res = await get('/');
     assert.equal(res.status, 200);
     assert.ok(res.headers['content-type'].includes('text/html'));
-    assert.ok(res.body.includes('YOUPI Control Center'));
+    assert.ok(res.body.includes('UPI Flow Control Center'));
     assert.ok(res.body.includes('Managed host processes'));
     assert.ok(res.body.includes('Live logs, all services'));
+    assert.ok(res.body.includes('id="sumTotal">—</dd>'));
   });
 
   test('process control routes require the admin token', async () => {
@@ -91,10 +92,11 @@ describe('Control Center Supervisor Integration Tests', () => {
     const res = await get('/api/services', ADMIN_AUTH);
     assert.equal(res.status, 200);
     assert.ok(Array.isArray(res.body));
-    assert.equal(res.body.length, 6);
+    assert.equal(res.body.length, 7);
 
     const ids = res.body.map(s => s.id);
     assert.ok(ids.includes('payment-api'));
+    assert.ok(ids.includes('payment-worker'));
     assert.ok(ids.includes('checkout-portal'));
     assert.ok(ids.includes('merchant-admin'));
     assert.ok(ids.includes('gmail-observer'));
@@ -232,4 +234,26 @@ describe('ProcessManager child lifecycle', () => {
     assert.equal(svc.status, 'STOPPED');
     assert.equal(svc.child, null);
   });
+});
+
+test('ProcessManager skips both banking observers when the channel is DISABLED', async () => {
+  const previousChannel = process.env.YOUPI_OBSERVER_CHANNEL;
+  const pm = new ProcessManager();
+  const startService = pm.startService.bind(pm);
+  const started = [];
+  pm.startService = async id => { started.push(id); };
+  process.env.YOUPI_OBSERVER_CHANNEL = 'DISABLED';
+
+  try {
+    await pm.startAll();
+    assert.ok(!started.includes('gmail-observer'));
+    assert.ok(!started.includes('sms-observer'));
+    assert.ok(started.includes('payment-api'));
+    assert.ok(started.includes('checkout-portal'));
+    await assert.rejects(startService('gmail-observer'), /observer services are disabled/);
+    await assert.rejects(startService('sms-observer'), /observer services are disabled/);
+  } finally {
+    if (previousChannel === undefined) delete process.env.YOUPI_OBSERVER_CHANNEL;
+    else process.env.YOUPI_OBSERVER_CHANNEL = previousChannel;
+  }
 });

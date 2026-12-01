@@ -49,13 +49,35 @@ describe('Auth guard: admin, observer and force-success endpoints', () => {
   });
 
   test('tunnel/start refuses a command that contains no tunnel token (nothing is executed)', async () => {
-    const res = await call('/api/v1/admin/tunnel/start', {
-      method: 'POST',
-      token: TEST_ADMIN_TOKEN,
-      body: { command: 'calc.exe & echo pwned' }
-    });
-    assert.equal(res.status, 500);
-    assert.match((await res.json()).error, /No valid Cloudflare tunnel token/);
+    const previous = process.env.YOUPI_DISABLE_CLOUDFLARE_TUNNEL;
+    delete process.env.YOUPI_DISABLE_CLOUDFLARE_TUNNEL;
+    try {
+      const res = await call('/api/v1/admin/tunnel/start', {
+        method: 'POST',
+        token: TEST_ADMIN_TOKEN,
+        body: { command: 'calc.exe & echo pwned' }
+      });
+      assert.equal(res.status, 500);
+      assert.match((await res.json()).error, /No valid Cloudflare tunnel token/);
+    } finally {
+      if (previous !== undefined) process.env.YOUPI_DISABLE_CLOUDFLARE_TUNNEL = previous;
+    }
+  });
+
+  test('tunnel/start is unavailable in local-only development mode', async () => {
+    const previous = process.env.YOUPI_DISABLE_CLOUDFLARE_TUNNEL;
+    process.env.YOUPI_DISABLE_CLOUDFLARE_TUNNEL = 'true';
+    try {
+      const res = await call('/api/v1/admin/tunnel/start', {
+        method: 'POST',
+        token: TEST_ADMIN_TOKEN,
+        body: { command: 'cloudflared tunnel run --token synthetic' }
+      });
+      assert.equal(res.status, 403);
+    } finally {
+      if (previous === undefined) delete process.env.YOUPI_DISABLE_CLOUDFLARE_TUNNEL;
+      else process.env.YOUPI_DISABLE_CLOUDFLARE_TUNNEL = previous;
+    }
   });
 
   test('pollers/events needs the observer (or admin) token', async () => {
