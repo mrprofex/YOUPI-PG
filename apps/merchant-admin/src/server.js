@@ -17,6 +17,48 @@ const BASE_SECURITY_HEADERS = Object.freeze({
   'Content-Security-Policy': "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'; object-src 'none'"
 });
 
+function configuredEmbedAncestors() {
+  return String(process.env.YOUPI_EMBED_FRAME_ANCESTORS || '')
+    .split(/[\s,]+/)
+    .map(value => {
+      try {
+        const parsed = new URL(value);
+        return (parsed.protocol === 'https:' || parsed.protocol === 'http:') ? parsed.origin : '';
+      } catch {
+        return '';
+      }
+    })
+    .filter(Boolean);
+}
+
+function adminSecurityHeaders() {
+  const ancestors = configuredEmbedAncestors();
+  if (ancestors.length === 0) return BASE_SECURITY_HEADERS;
+  return {
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'Content-Security-Policy': `default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'self' ${ancestors.join(' ')}; base-uri 'none'; form-action 'self'; object-src 'none'`
+  };
+}
+
+function adaptProxyResponseHeaders(headers) {
+  const ancestors = configuredEmbedAncestors();
+  if (ancestors.length === 0) return headers;
+  const out = { ...headers };
+  for (const key of Object.keys(out)) {
+    const lower = key.toLowerCase();
+    if (lower === 'x-frame-options') {
+      delete out[key];
+    } else if (lower === 'content-security-policy' && typeof out[key] === 'string') {
+      out[key] = out[key].replace(
+        /frame-ancestors\s+(?:'self'|'none')(?=\s*;|\s*$)/gi,
+        `frame-ancestors 'self' ${ancestors.join(' ')}`
+      );
+    }
+  }
+  return out;
+}
+
 /** True when the caller presented the admin bearer token in constant time (or ?token= on GET SSE). */
 function hasAdminToken(req, url = null, pathname = '') {
   const auth = String(req.headers?.['authorization'] || '').trim();
@@ -106,7 +148,8 @@ export class AdminServer {
       AUTH_SUBTITLE: signingUp ? 'Create your UPI Flow workspace.' : 'Sign in to your UPI Flow workspace.',
       AUTH_SUBMIT: signingUp ? 'Create account' : 'Sign in',
       LOGIN_SELECTED: String(!signingUp),
-      REGISTER_SELECTED: String(signingUp)
+      REGISTER_SELECTED: String(signingUp),
+      DEMO_AUTH_ENABLED: String(process.env.YOUPI_ALLOW_DEMO_AUTH === 'true')
     };
     return this.platformTemplate.replace(/\{\{([A-Z_]+)\}\}/g, (placeholder, key) => values[key] || '');
   }
@@ -133,6 +176,67 @@ export class AdminServer {
         return;
       }
 
+      const storePath = pathname === '/store' || pathname === '/wallet'
+        || pathname === '/order-success' || pathname === '/success'
+        || pathname === '/order-failed' || pathname === '/failed'
+        || pathname === '/order-suspicious' || pathname === '/suspicious'
+        || pathname === '/order-expired' || pathname === '/expired'
+        || pathname === '/order-cancelled' || pathname === '/cancelled'
+        || pathname.startsWith('/assets/')
+        || pathname === '/css/store.css' || pathname === '/js/store.js'
+        || pathname === '/openapi.yaml'
+        || pathname === '/api/wallet-balance' || pathname === '/api/checkout'
+        || pathname === '/api/verify-payment' || pathname === '/api/webhook';
+      if (storePath) {
+        const storeBaseUrl = process.env.COIN_STORE_URL
+          || `http://127.0.0.1:${process.env.COIN_STORE_PORT || 5000}`;
+        const targetUrl = new URL(req.url, storeBaseUrl);
+        const requestClient = targetUrl.protocol === 'https:' ? https : http;
+        const proxyReq = requestClient.request({
+          hostname: targetUrl.hostname,
+          port: targetUrl.port || undefined,
+          path: `${targetUrl.pathname}${targetUrl.search}`,
+          method: req.method,
+          headers: sanitizedForwardHeaders(req, targetUrl.host)
+        }, proxyRes => {
+          res.writeHead(proxyRes.statusCode, adaptProxyResponseHeaders(proxyRes.headers));
+          proxyRes.pipe(res);
+        });
+        proxyReq.on('error', error => {
+          if (!res.headersSent) {
+            res.writeHead(502, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'Demo store unavailable', details: error.message }));
+          }
+        });
+        req.pipe(proxyReq);
+        return;
+      }
+
+      if (pathname === '/help' || pathname === '/support') {
+        const helpBaseUrl = process.env.HELP_PORTAL_URL
+          || `http://127.0.0.1:${process.env.HELP_PORTAL_PORT || 3001}`;
+        const targetUrl = new URL(req.url, helpBaseUrl);
+        const requestClient = targetUrl.protocol === 'https:' ? https : http;
+        const proxyReq = requestClient.request({
+          hostname: targetUrl.hostname,
+          port: targetUrl.port || undefined,
+          path: `${targetUrl.pathname}${targetUrl.search}`,
+          method: req.method,
+          headers: sanitizedForwardHeaders(req, targetUrl.host)
+        }, proxyRes => {
+          res.writeHead(proxyRes.statusCode, adaptProxyResponseHeaders(proxyRes.headers));
+          proxyRes.pipe(res);
+        });
+        proxyReq.on('error', error => {
+          if (!res.headersSent) {
+            res.writeHead(502, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'Help portal unavailable', details: error.message }));
+          }
+        });
+        req.pipe(proxyReq);
+        return;
+      }
+
       const checkoutPath = pathname === '/checkout' || pathname.startsWith('/checkout/')
         || pathname.startsWith('/icons/') || pathname.startsWith('/css/') || pathname.startsWith('/js/')
         || pathname === '/youpi.js' || pathname.startsWith('/sdk/');
@@ -148,7 +252,7 @@ export class AdminServer {
           method: req.method,
           headers: sanitizedForwardHeaders(req, targetUrl.host)
         }, proxyRes => {
-          res.writeHead(proxyRes.statusCode, proxyRes.headers);
+          res.writeHead(proxyRes.statusCode, adaptProxyResponseHeaders(proxyRes.headers));
           proxyRes.pipe(res);
         });
         proxyReq.on('error', error => {
@@ -180,7 +284,7 @@ export class AdminServer {
         res.writeHead(200, {
           'Content-Type': 'application/json',
           'Access-Control-Allow-Origin': '*',
-          ...BASE_SECURITY_HEADERS
+          ...adminSecurityHeaders()
         });
         res.end(JSON.stringify(tickets));
         return;
@@ -209,7 +313,7 @@ export class AdminServer {
           method: req.method,
           headers: forwardHeaders
         }, (proxyRes) => {
-          res.writeHead(proxyRes.statusCode, proxyRes.headers);
+          res.writeHead(proxyRes.statusCode, adaptProxyResponseHeaders(proxyRes.headers));
           proxyRes.pipe(res);
         });
 
@@ -222,6 +326,47 @@ export class AdminServer {
 
         req.on('data', chunk => proxyReq.write(chunk));
         req.on('end', () => proxyReq.end());
+        return;
+      }
+
+      // Control Center UI Proxy: /control-center -> Control Center on port 8090
+      if (pathname === '/control-center' || pathname === '/control-center/'
+        || pathname === '/control-center/dashboard'
+        || pathname === '/supervisor'
+        || pathname.startsWith('/control-center/fonts/')
+        || pathname.startsWith('/control-center/api/')) {
+        if (pathname.startsWith('/control-center/api/') && !hasAdminToken(req, url, pathname)) {
+          res.writeHead(401, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Unauthorized', code: 'AUTH_REQUIRED' }));
+          return;
+        }
+        const controlCenterUrl = process.env.CONTROL_CENTER_URL || `http://127.0.0.1:${process.env.CONTROL_CENTER_PORT || 8090}`;
+        const strippedPath = pathname === '/supervisor'
+          ? '/'
+          : (pathname.replace(/^\/control-center(?=\/|$)/, '') || '/');
+        const targetUrl = new URL(`${strippedPath}${url.search}`, controlCenterUrl);
+        const requestClient = targetUrl.protocol === 'https:' ? https : http;
+        const forwardHeaders = sanitizedForwardHeaders(req, targetUrl.host);
+        if (pathname.startsWith('/control-center/api/') && !forwardHeaders.authorization && !forwardHeaders.Authorization) {
+          forwardHeaders.Authorization = `Bearer ${getAdminToken()}`;
+        }
+        const proxyReq = requestClient.request({
+          hostname: targetUrl.hostname,
+          port: targetUrl.port || undefined,
+          path: `${targetUrl.pathname}${targetUrl.search}`,
+          method: req.method,
+          headers: forwardHeaders
+        }, (proxyRes) => {
+          res.writeHead(proxyRes.statusCode, adaptProxyResponseHeaders(proxyRes.headers));
+          proxyRes.pipe(res);
+        });
+        proxyReq.on('error', (err) => {
+          if (!res.headersSent) {
+            res.writeHead(502, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'Control center unavailable', details: err.message }));
+          }
+        });
+        req.pipe(proxyReq);
         return;
       }
 
@@ -238,7 +383,7 @@ export class AdminServer {
           method: req.method,
           headers: sanitizedForwardHeaders(req, targetUrl.host)
         }, (proxyRes) => {
-          res.writeHead(proxyRes.statusCode, proxyRes.headers);
+          res.writeHead(proxyRes.statusCode, adaptProxyResponseHeaders(proxyRes.headers));
           proxyRes.pipe(res);
         });
 
@@ -271,6 +416,13 @@ export class AdminServer {
           'x-forwarded-host': req.headers.host || '',
           'x-forwarded-proto': req.headers['x-forwarded-proto'] || 'http'
         };
+        if (headers.origin && req.headers.host) {
+          try {
+            if (new URL(headers.origin).host === req.headers.host) {
+              delete headers.origin;
+            }
+          } catch {}
+        }
         if (defaultMerchantId) headers['x-merchant-id'] = defaultMerchantId;
         const proxyReq = requestClient.request({
           hostname: targetUrl.hostname,
@@ -279,7 +431,7 @@ export class AdminServer {
           method: req.method,
           headers
         }, (proxyRes) => {
-          res.writeHead(proxyRes.statusCode, proxyRes.headers);
+          res.writeHead(proxyRes.statusCode, adaptProxyResponseHeaders(proxyRes.headers));
           proxyRes.pipe(res);
         });
 
@@ -341,7 +493,7 @@ export class AdminServer {
         res.writeHead(200, {
           'Content-Type': 'text/html; charset=utf-8',
           'Cache-Control': 'no-cache',
-          ...BASE_SECURITY_HEADERS
+          ...adminSecurityHeaders()
         });
         res.end(this.publicTemplate);
         return;
@@ -351,7 +503,7 @@ export class AdminServer {
         res.writeHead(200, {
           'Content-Type': 'text/html; charset=utf-8',
           'Cache-Control': 'no-cache',
-          ...BASE_SECURITY_HEADERS
+          ...adminSecurityHeaders()
         });
         res.end(this.docsTemplate);
         return;
@@ -361,7 +513,7 @@ export class AdminServer {
         res.writeHead(200, {
           'Content-Type': 'text/html; charset=utf-8',
           'Cache-Control': 'no-cache',
-          ...BASE_SECURITY_HEADERS
+          ...adminSecurityHeaders()
         });
         res.end(this.workspaceTemplate);
         return;
@@ -373,7 +525,7 @@ export class AdminServer {
         res.writeHead(200, {
           'Content-Type': 'text/html; charset=utf-8',
           'Cache-Control': 'no-cache',
-          ...BASE_SECURITY_HEADERS
+          ...adminSecurityHeaders()
         });
         res.end(this.renderPlatformHtml(pathname));
         return;
@@ -385,7 +537,7 @@ export class AdminServer {
         res.writeHead(200, {
           'Content-Type': 'text/html; charset=utf-8',
           'Cache-Control': 'no-cache',
-          ...BASE_SECURITY_HEADERS
+          ...adminSecurityHeaders()
         });
         res.end(html);
         return;

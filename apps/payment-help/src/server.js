@@ -6,14 +6,33 @@ import { fileURLToPath } from 'node:url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// The help portal is a standalone page, never framed, so it locks framing down
-// to 'self'. script-src keeps 'unsafe-inline' because help.html ships inline
-// JavaScript; hardening that needs nonces and is tracked separately.
+// The help portal locks framing down to 'self' unless explicit embed
+// ancestors are configured via YOUPI_EMBED_FRAME_ANCESTORS.
 const HELP_SECURITY_HEADERS = Object.freeze({
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
   'Content-Security-Policy': "default-src 'self' data: blob:; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'; object-src 'none'"
 });
+
+function helpSecurityHeaders() {
+  const ancestors = String(process.env.YOUPI_EMBED_FRAME_ANCESTORS || '')
+    .split(/[\s,]+/)
+    .map(value => {
+      try {
+        const parsed = new URL(value);
+        return (parsed.protocol === 'https:' || parsed.protocol === 'http:') ? parsed.origin : '';
+      } catch {
+        return '';
+      }
+    })
+    .filter(Boolean);
+  if (ancestors.length === 0) return HELP_SECURITY_HEADERS;
+  return {
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'Content-Security-Policy': `default-src 'self' data: blob:; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'self' ${ancestors.join(' ')}; base-uri 'none'; form-action 'self'; object-src 'none'`
+  };
+}
 
 // In production, reliably ensure environment variables from .env are loaded if not already provided
 if (!process.env.BASE_PAYMENT_API_URL && typeof process.loadEnvFile === 'function') {
@@ -80,13 +99,13 @@ export class HelpServer {
         res.writeHead(200, {
           'Content-Type': 'text/html; charset=utf-8',
           'Cache-Control': 'no-cache',
-          ...HELP_SECURITY_HEADERS
+          ...helpSecurityHeaders()
         });
         res.end(html);
         return;
       }
 
-      res.writeHead(404, { 'Content-Type': 'text/plain', ...HELP_SECURITY_HEADERS });
+      res.writeHead(404, { 'Content-Type': 'text/plain', ...helpSecurityHeaders() });
       res.end('Help Portal Route Not Found');
     });
   }

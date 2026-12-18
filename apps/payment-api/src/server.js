@@ -8,6 +8,16 @@ const BASE_SECURITY_HEADERS = Object.freeze({
   'X-Frame-Options': 'SAMEORIGIN'
 });
 
+function apiSecurityHeaders() {
+  if (String(process.env.YOUPI_EMBED_FRAME_ANCESTORS || '').trim()) {
+    return {
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'strict-origin-when-cross-origin'
+    };
+  }
+  return BASE_SECURITY_HEADERS;
+}
+
 function configuredOrigins() {
   return new Set(String(process.env.YOUPI_ALLOWED_ORIGINS || '').split(/[\s,]+/).map(value => {
     try { return new URL(value).origin; } catch { return ''; }
@@ -122,7 +132,7 @@ export class HttpServer {
       'Cache-Control': 'no-cache',
       'Connection': 'keep-alive',
       ...(corsOrigin ? { 'Access-Control-Allow-Origin': corsOrigin, 'Vary': 'Origin' } : {}),
-      ...BASE_SECURITY_HEADERS
+      ...apiSecurityHeaders()
     });
 
     res.write('event: connected\ndata: {"status":"connected"}\n\n');
@@ -163,7 +173,7 @@ export class HttpServer {
       ...(res.corsOrigin ? { 'Access-Control-Allow-Origin': res.corsOrigin, 'Vary': 'Origin' } : {}),
       'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type, Authorization, Idempotency-Key, X-Device-Id, X-Device-Token, X-Device-Signature, X-Device-Payload, X-Customer-Token, X-Timestamp, X-Signature',
-      ...BASE_SECURITY_HEADERS
+      ...apiSecurityHeaders()
     });
     res.end(jsonStr);
   }
@@ -223,7 +233,7 @@ export class HttpServer {
           'Vary': 'Origin',
           'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
           'Access-Control-Allow-Headers': 'Content-Type, Authorization, Idempotency-Key, X-Device-Id, X-Device-Token, X-Device-Signature, X-Device-Payload, X-Customer-Token, X-Timestamp, X-Signature',
-          ...BASE_SECURITY_HEADERS
+          ...apiSecurityHeaders()
         });
         res.end();
         return;

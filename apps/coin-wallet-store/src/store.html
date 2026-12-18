@@ -11,13 +11,12 @@
 </head>
 <body>
   <div class="top-announcement">
-    <span class="announcement-dot" aria-hidden="true"></span>
     <span><strong>Local demo environment</strong><span class="announcement-separator">/</span>Do not use real funds</span>
   </div>
 
   <header class="site-header">
     <div class="header-inner">
-      <a href="/" class="brand-group" aria-label="UPI Flow home">
+      <a href="/store" class="brand-group" aria-label="UPI Flow demo store">
         <span class="brand-mark" aria-hidden="true">U</span>
         <span class="brand-text">
           <span class="brand-title">UPI Flow</span>
@@ -29,15 +28,42 @@
         <a href="#how-it-works">How it works</a>
         <a href="#outcome-pages">Payment states</a>
         <a href="#developer-guide">Developers</a>
+        <a href="/stand">Counter Stand</a>
         <a class="wallet-link" href="/wallet">Wallet <span class="wallet-count" id="topWalletBalance">50</span></a>
       </nav>
+      <div class="header-mobile-actions">
+        <a class="wallet-link wallet-link-compact" href="/wallet">Wallet <span class="wallet-count" id="mobileWalletBalance">50</span></a>
+        <button type="button" class="mobile-menu-btn" id="storeMenuBtn" aria-expanded="false" aria-controls="storeMobileDrawer" aria-label="Open navigation menu">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="mobile-drawer" id="storeMobileDrawer" hidden>
+      <div class="mobile-drawer-section">On this page</div>
+      <div class="mobile-drawer-grid">
+        <a href="#purchase" onclick="closeStoreMenu()">Try a top-up</a>
+        <a href="#how-it-works" onclick="closeStoreMenu()">How it works</a>
+        <a href="#outcome-pages" onclick="closeStoreMenu()">Payment states</a>
+        <a href="#developer-guide" onclick="closeStoreMenu()">Developers</a>
+      </div>
+      <div class="mobile-drawer-section">Quick switch panels</div>
+      <div class="mobile-drawer-grid">
+        <a href="/">Home</a>
+        <a href="/wallet">Wallet</a>
+        <a href="/stand">Counter Stand</a>
+        <a href="/platform">Workspace</a>
+        <a href="/admin">Admin</a>
+        <a href="/control-center">Control Center</a>
+        <a href="/docs">Docs</a>
+        <a href="/login">Sign In</a>
+      </div>
     </div>
   </header>
 
   <main>
     <section class="hero-section">
       <div class="hero-copy">
-        <div class="eyebrow"><span class="eyebrow-mark">↗</span> A local payment-flow playground</div>
+        <div class="eyebrow"><span class="eyebrow-mark" aria-hidden="true">↗</span> A local payment-flow playground</div>
         <h1>Explore checkout,<br /><span>one flow at a time.</span></h1>
         <p class="hero-description">
           Try the UPI Flow demo wallet and see how a checkout session moves through the customer experience.
@@ -61,7 +87,7 @@
       <div class="hero-visual" aria-label="UPI Flow demo wallet preview">
         <div class="visual-orbit orbit-one"></div>
         <div class="visual-orbit orbit-two"></div>
-        <div class="visual-caption"><span class="status-pulse"></span> DEMO WALLET PREVIEW</div>
+        <div class="visual-caption">DEMO WALLET PREVIEW</div>
         <div class="wallet-card-art">
           <div class="wallet-card-top">
             <div class="mini-brand"><span class="mini-brand-mark">U</span> UPI Flow</div>
@@ -99,7 +125,7 @@
               <span class="panel-label">YOUR SELECTED AMOUNT</span>
               <div class="price-main" id="displayPrice">₹1.00</div>
             </div>
-            <span class="demo-tag"><span></span> Demo only</span>
+            <span class="demo-tag">Demo only</span>
           </div>
           <div class="amount-selector-title">Pick an amount</div>
           <div class="amount-selector-chips" role="group" aria-label="Preset top-up amounts">
@@ -152,28 +178,30 @@
     </section>
 
     <section class="how-section" id="how-it-works">
-      <div class="section-intro section-intro-light">
-        <div>
-          <span class="section-kicker">02 / THE LIFECYCLE</span>
-          <h2>From button click to backend decision.</h2>
+      <div class="how-inner">
+        <div class="section-intro section-intro-light">
+          <div>
+            <span class="section-kicker">02 / THE LIFECYCLE</span>
+            <h2>From button click to backend decision.</h2>
+          </div>
+          <p>The browser helps render the experience; the server remains responsible for confirming the final state.</p>
         </div>
-        <p>The browser helps render the experience; the server remains responsible for confirming the final state.</p>
+        <div class="steps-grid">
+          <article class="step-card">
+            <span class="step-number">01</span><div class="step-icon">↗</div>
+            <h3>Create a session</h3><p>The local store validates the amount and asks the configured payment API to create a checkout session.</p>
+          </article>
+          <article class="step-card">
+            <span class="step-number">02</span><div class="step-icon">▦</div>
+            <h3>Open checkout</h3><p>The customer sees the existing checkout interface. Browser callbacks are only UX signals.</p>
+          </article>
+          <article class="step-card">
+            <span class="step-number">03</span><div class="step-icon">✓</div>
+            <h3>Wait for reconciliation</h3><p>The wallet is credited only from a valid signed <strong>RECONCILED</strong> webhook for the matching order.</p>
+          </article>
+        </div>
+        <div class="lifecycle-note"><strong>Payment state matters.</strong> OBSERVED_SUCCESS is observation evidence—not reconciliation or proof that this demo wallet should be credited.</div>
       </div>
-      <div class="steps-grid">
-        <article class="step-card">
-          <span class="step-number">01</span><div class="step-icon">↗</div>
-          <h3>Create a session</h3><p>The local store validates the amount and asks the configured payment API to create a checkout session.</p>
-        </article>
-        <article class="step-card">
-          <span class="step-number">02</span><div class="step-icon">▦</div>
-          <h3>Open checkout</h3><p>The customer sees the existing checkout interface. Browser callbacks are only UX signals.</p>
-        </article>
-        <article class="step-card">
-          <span class="step-number">03</span><div class="step-icon">✓</div>
-          <h3>Wait for reconciliation</h3><p>The wallet is credited only from a valid signed <strong>RECONCILED</strong> webhook for the matching order.</p>
-        </article>
-      </div>
-      <div class="lifecycle-note"><strong>Payment state matters.</strong> OBSERVED_SUCCESS is observation evidence—not reconciliation or proof that this demo wallet should be credited.</div>
     </section>
 
     <section class="preview-section" id="preview">
@@ -187,7 +215,7 @@
             <img id="mainGalleryImg" class="gallery-main-img" src="/assets/gateway_pc_checkout.png?v=2" alt="Desktop checkout interface preview" />
             <span class="gallery-zoom-hint">Open image <span aria-hidden="true">↗</span></span>
           </button>
-          <div class="gallery-caption"><span class="caption-dot"></span><span id="galleryBadgeText">Desktop checkout</span><span class="caption-note">Preview image</span></div>
+          <div class="gallery-caption"><span class="caption-badge"></span><span id="galleryBadgeText">Desktop checkout</span><span class="caption-note">Preview image</span></div>
         </div>
         <div class="gallery-side">
           <p class="panel-label">SCREEN PREVIEWS</p>
@@ -225,18 +253,19 @@
     </section>
 
     <section class="developer-section" id="developer-guide">
-      <div class="developer-copy">
-        <span class="section-kicker">05 / FOR DEVELOPERS</span>
-        <h2>Keep checkout simple.<br /><span>Keep verification server-side.</span></h2>
-        <p>The demo uses the repository’s existing store endpoint and checkout SDK. Private API and webhook credentials stay on the server.</p>
-        <div class="developer-links">
-          <a class="button button-primary" href="/openapi.yaml" target="_blank" rel="noopener">Open API specification <span aria-hidden="true">↗</span></a>
-          <a class="button button-outline-light" href="#how-it-works">Review the lifecycle</a>
+      <div class="developer-inner">
+        <div class="developer-copy">
+          <span class="section-kicker">05 / FOR DEVELOPERS</span>
+          <h2>Keep checkout simple.<br /><span>Keep verification server-side.</span></h2>
+          <p>The demo uses the repository’s existing store endpoint and checkout SDK. Private API and webhook credentials stay on the server.</p>
+          <div class="developer-links">
+            <a class="button button-primary" href="/openapi.yaml" target="_blank" rel="noopener">Open API specification <span aria-hidden="true">↗</span></a>
+            <a class="button button-outline-light" href="#how-it-works">Review the lifecycle</a>
+          </div>
         </div>
-      </div>
-      <div class="code-card">
-        <div class="code-card-header"><span class="code-dots"><i></i><i></i><i></i></span><span>Local demo flow</span><span class="code-label">SERVER → CHECKOUT</span></div>
-        <pre><code><span class="code-muted">// Create a session through your server</span>
+        <div class="code-card">
+          <div class="code-card-header"><span class="code-dots"><i></i><i></i><i></i></span><span>Local demo flow</span><span class="code-label">SERVER → CHECKOUT</span></div>
+          <pre><code><span class="code-muted">// Create a session through your server</span>
 const response = await fetch('/api/checkout', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
@@ -250,19 +279,44 @@ Youpi.pay({ checkoutUrl });
 
 <span class="code-muted">// Fulfil only after server-side webhook</span>
 <span class="code-highlight">RECONCILED + valid signature</span></code></pre>
-        <div class="code-card-foot"><span>Browser callbacks are not authoritative.</span><a href="/openapi.yaml" target="_blank" rel="noopener">API details ↗</a></div>
+          <div class="code-card-foot"><span>Browser callbacks are not authoritative.</span><a href="/openapi.yaml" target="_blank" rel="noopener">API details ↗</a></div>
+        </div>
       </div>
     </section>
   </main>
 
   <footer class="site-footer">
     <div class="footer-inner">
-      <a href="/" class="brand-group" aria-label="UPI Flow home">
-        <span class="brand-mark brand-mark-small" aria-hidden="true">U</span>
-        <span class="brand-title">UPI Flow</span>
-      </a>
-      <p>Local development demo · No real-money transactions</p>
-      <a href="/wallet">Open demo wallet <span aria-hidden="true">→</span></a>
+      <div class="footer-brand-col">
+        <a href="/store" class="brand-group" aria-label="UPI Flow demo store">
+          <span class="brand-mark brand-mark-small" aria-hidden="true">U</span>
+          <span class="brand-title">UPI Flow</span>
+        </a>
+        <p>Local development demo · No real-money transactions.</p>
+        <a class="footer-wallet-cta" href="/wallet">Open demo wallet <span aria-hidden="true">→</span></a>
+      </div>
+      <div class="footer-groups" aria-label="Website panels">
+        <div class="footer-group">
+          <h4>Platform</h4>
+          <a href="/">Home</a>
+          <a href="/login">Sign In</a>
+          <a href="/signup">Sign Up</a>
+          <a href="/platform">Workspace</a>
+        </div>
+        <div class="footer-group">
+          <h4>Sandbox &amp; Store</h4>
+          <a href="/store" aria-current="page">Demo Store</a>
+          <a href="/wallet">Wallet</a>
+          <a href="/stand">Counter Stand</a>
+        </div>
+        <div class="footer-group">
+          <h4>Operations &amp; Docs</h4>
+          <a href="/admin">Admin</a>
+          <a href="/control-center">Control Center</a>
+          <a href="/docs">Docs</a>
+          <a href="/help">Status</a>
+        </div>
+      </div>
     </div>
   </footer>
 
@@ -288,6 +342,30 @@ Youpi.pay({ checkoutUrl });
     </div>
   </div>
 
+  <script>
+    (function () {
+      const btn = document.getElementById('storeMenuBtn');
+      const drawer = document.getElementById('storeMobileDrawer');
+      window.closeStoreMenu = function () {
+        if (!btn || !drawer) return;
+        drawer.hidden = true;
+        btn.setAttribute('aria-expanded', 'false');
+      };
+      if (btn && drawer) {
+        btn.addEventListener('click', function () {
+          const open = drawer.hidden;
+          drawer.hidden = !open;
+          btn.setAttribute('aria-expanded', String(open));
+        });
+      }
+      const topBal = document.getElementById('topWalletBalance');
+      const mobBal = document.getElementById('mobileWalletBalance');
+      if (topBal && mobBal) {
+        const obs = new MutationObserver(() => { mobBal.textContent = topBal.textContent; });
+        obs.observe(topBal, { childList: true, characterData: true, subtree: true });
+      }
+    })();
+  </script>
   <script src="/js/store.js"></script>
 </body>
 </html>

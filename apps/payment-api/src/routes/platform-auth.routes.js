@@ -17,9 +17,10 @@ function parseCookies(req) {
   return cookies;
 }
 
-function setSessionCookie(res, token, expiresAt) {
-  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
-  res.setHeader('Set-Cookie', `${COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${Math.max(1, Math.floor((expiresAt.getTime() - Date.now()) / 1000))}${secure}`);
+function setSessionCookie(res, token, expiresAt, req = null) {
+  const isHttps = String(req?.headers?.['x-forwarded-proto'] || '').toLowerCase() === 'https';
+  const sameSite = isHttps ? 'SameSite=None; Secure' : (process.env.NODE_ENV === 'production' ? 'SameSite=Lax; Secure' : 'SameSite=Lax');
+  res.setHeader('Set-Cookie', `${COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; ${sameSite}; Path=/; Max-Age=${Math.max(1, Math.floor((expiresAt.getTime() - Date.now()) / 1000))}`);
 }
 
 function clearSessionCookie(res) {
@@ -77,7 +78,7 @@ export function registerPlatformAuthRoutes(server, ctx) {
         ipAddress: req.socket?.remoteAddress || null,
         userAgent: req.headers['user-agent'] || null
       });
-      setSessionCookie(res, session.token, session.expiresAt);
+      setSessionCookie(res, session.token, session.expiresAt, req);
       HttpServer.json(res, 201, { user: publicUser({ user }), expiresAt: session.expiresAt.toISOString() });
     } catch (error) {
       HttpServer.json(res, error.message.includes('already exists') ? 409 : 400, { error: error.message });
@@ -96,7 +97,7 @@ export function registerPlatformAuthRoutes(server, ctx) {
       ipAddress: req.socket?.remoteAddress || null,
       userAgent: req.headers['user-agent'] || null
     });
-    setSessionCookie(res, session.token, session.expiresAt);
+    setSessionCookie(res, session.token, session.expiresAt, req);
     HttpServer.json(res, 200, { user: publicUser({ user }), expiresAt: session.expiresAt.toISOString() });
   });
 
@@ -164,7 +165,7 @@ export function registerPlatformAuthRoutes(server, ctx) {
       ipAddress: req.socket?.remoteAddress || null,
       userAgent: req.headers['user-agent'] || null
     });
-    setSessionCookie(res, session.token, session.expiresAt);
+    setSessionCookie(res, session.token, session.expiresAt, req);
     HttpServer.json(res, 200, {
       demo: true,
       user: publicUser({ user }),
@@ -286,7 +287,7 @@ export function registerPlatformAuthRoutes(server, ctx) {
       ipAddress: req.socket?.remoteAddress || null,
       userAgent: req.headers['user-agent'] || null
     });
-    setSessionCookie(res, session.token, session.expiresAt);
+    setSessionCookie(res, session.token, session.expiresAt, req);
     const frontend = (process.env.PLATFORM_PUBLIC_URL
       || process.env.BASE_ADMIN_URL
       || process.env.PUBLIC_APP_URL

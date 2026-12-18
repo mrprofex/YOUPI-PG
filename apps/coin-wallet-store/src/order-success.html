@@ -5,126 +5,130 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>UPI Flow · Payment Status Preview</title>
   <style>
+    @font-face { font-family: "Sora"; font-style: normal; font-weight: 400 800; font-display: swap; src: url("/fonts/sora.woff2") format("woff2"); }
+    @font-face { font-family: "DM Sans"; font-style: normal; font-weight: 400 700; font-display: swap; src: url("/fonts/dm-sans.woff2") format("woff2"); }
     :root {
-      --bg: #0b1120;
-      --card-bg: #111c34;
-      --border: #1e293b;
+      --bg: #0c1424;
+      --clay-dark: #152238;
+      --clay-recess: #0d1729;
+      --clay-border: rgba(255, 255, 255, 0.09);
+      --clay-shadow: 0 26px 52px -12px rgba(0, 0, 0, 0.6), inset 0 5px 10px rgba(255, 255, 255, 0.07), inset 0 -7px 14px rgba(0, 0, 0, 0.42);
       --primary: #f27b35;
       --primary-hover: #db5e20;
       --success: #10b981;
-      --success-glow: rgba(16, 185, 129, 0.2);
       --text: #f8fafc;
-      --text-muted: #94a3b8;
+      --text-muted: #9fb0c8;
     }
-
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    body { background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: radial-gradient(circle at top right, #182848 0%, var(--bg) 60%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      -webkit-font-smoothing: antialiased;
+    }
+    h1, .brand, .detail-val.amount-highlight { font-family: "Sora", "DM Sans", sans-serif; }
+    .details-table { font-variant-numeric: tabular-nums; }
 
     header {
-      background: #060a12;
-      border-bottom: 1px solid var(--border);
-      padding: 1rem 2rem;
+      background: rgba(15, 26, 46, 0.9);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--clay-border);
+      padding: 0.9rem 1.25rem;
+    }
+    .header-inner {
+      max-width: 960px;
+      margin: 0 auto;
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 0.75rem;
+      flex-wrap: wrap;
     }
-
     .brand {
-      font-size: 1.25rem;
+      font-size: 1.15rem;
       font-weight: 800;
-      font-family: 'Outfit', sans-serif;
       color: #f27b35;
       text-decoration: none;
-      display: flex;
+      display: inline-flex;
       align-items: center;
       gap: 0.5rem;
     }
+    .header-meta { font-size: 0.82rem; color: var(--text-muted); font-weight: 600; }
 
-    main { max-width: 640px; width: 100%; margin: 2rem auto; padding: 1.5rem; flex: 1; }
-
+    main { max-width: 660px; width: 100%; margin: 2rem auto; padding: 0 1rem 2rem; flex: 1; }
     .result-card {
-      background: var(--card-bg);
-      border: 1px solid var(--border);
-      border-radius: 1.25rem;
-      padding: 2.5rem 2rem;
+      background: var(--clay-dark);
+      border: 1.5px solid var(--clay-border);
+      border-radius: 28px;
+      padding: clamp(1.75rem, 4vw, 2.5rem) clamp(1.25rem, 4vw, 2rem);
       text-align: center;
-      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.45);
+      box-shadow: var(--clay-shadow);
     }
-
     .status-icon-wrap {
-      width: 76px;
-      height: 76px;
+      width: 78px;
+      height: 78px;
       border-radius: 50%;
-      background: rgba(16, 185, 129, 0.15);
+      background: rgba(16, 185, 129, 0.16);
       border: 2px solid var(--success);
       color: var(--success);
-      font-size: 2.25rem;
+      font-size: 2.2rem;
       display: flex;
       align-items: center;
       justify-content: center;
-      margin: 0 auto 1.25rem auto;
-      box-shadow: 0 0 25px var(--success-glow);
+      margin: 0 auto 1.25rem;
+      box-shadow: 0 14px 28px rgba(16, 185, 129, 0.25), inset 0 3px 6px rgba(255, 255, 255, 0.2);
     }
-
-    .result-title {
-      font-family: 'Outfit', sans-serif;
-      font-size: 1.85rem;
-      font-weight: 800;
-      color: #ffffff;
-      margin-bottom: 0.5rem;
-    }
-
-    .result-subtitle {
-      font-size: 0.95rem;
-      color: var(--text-muted);
-      line-height: 1.5;
-      margin-bottom: 1.75rem;
-    }
+    .result-title { font-size: clamp(1.5rem, 4vw, 1.85rem); font-weight: 800; color: #ffffff; margin-bottom: 0.5rem; }
+    .result-subtitle { font-size: 0.94rem; color: var(--text-muted); line-height: 1.55; margin-bottom: 1.5rem; }
 
     .verified-badge {
       display: inline-flex;
       align-items: center;
-      gap: 0.4rem;
-      background: rgba(16, 185, 129, 0.12);
+      gap: 0.45rem;
+      background: rgba(16, 185, 129, 0.14);
       border: 1px solid rgba(16, 185, 129, 0.35);
-      color: #34d399;
-      font-size: 0.8rem;
+      color: #6ee7b7;
+      font-size: 0.78rem;
       font-weight: 700;
-      padding: 0.35rem 0.85rem;
-      border-radius: 20px;
+      padding: 0.4rem 0.9rem;
+      border-radius: 14px;
       margin-bottom: 1.5rem;
-      letter-spacing: 0.02em;
+      letter-spacing: 0.03em;
     }
 
     .details-table {
-      background: #070d18;
-      border: 1px solid var(--border);
-      border-radius: 0.85rem;
-      padding: 1.25rem;
-      margin-bottom: 2rem;
+      background: var(--clay-recess);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 20px;
+      padding: 1.15rem 1.25rem;
+      margin-bottom: 1.75rem;
       text-align: left;
+      box-shadow: inset 3px 4px 10px rgba(0, 0, 0, 0.45);
     }
-
     .detail-row {
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 1rem;
       padding: 0.65rem 0;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
       font-size: 0.9rem;
     }
-
     .detail-row:last-child { border-bottom: none; }
     .detail-label { color: var(--text-muted); font-weight: 500; }
-    .detail-val { color: #ffffff; font-weight: 700; font-family: monospace; font-size: 0.95rem; }
-    .detail-val.amount-highlight { color: #34d399; font-size: 1.2rem; font-family: 'Outfit', sans-serif; }
+    .detail-val { color: #ffffff; font-weight: 700; font-family: ui-monospace, monospace; font-size: 0.9rem; text-align: right; overflow-wrap: anywhere; }
+    .detail-val.amount-highlight { color: #34d399; font-size: 1.2rem; }
 
     .btn-row { display: flex; gap: 0.85rem; }
     .btn {
       flex: 1;
+      min-height: 48px;
       padding: 0.85rem 1.25rem;
-      border-radius: 0.65rem;
-      border: none;
+      border-radius: 16px;
+      border: 1.5px solid transparent;
       font-weight: 700;
       font-size: 0.95rem;
       cursor: pointer;
@@ -133,22 +137,58 @@
       justify-content: center;
       gap: 0.5rem;
       text-decoration: none;
-      transition: all 0.2s;
+      transition: transform 0.16s ease, filter 0.16s ease;
+    }
+    .btn:hover { transform: translateY(-1px); }
+    .btn-primary {
+      background: linear-gradient(145deg, #ff8f4e, var(--primary));
+      color: #ffffff;
+      box-shadow: 0 12px 22px -8px rgba(242, 123, 53, 0.45), inset 0 2px 5px rgba(255, 255, 255, 0.3);
+    }
+    .btn-secondary {
+      background: #1d2f4d;
+      color: #f8fafc;
+      border-color: rgba(255, 255, 255, 0.12);
+      box-shadow: 0 10px 20px rgba(0, 0, 0, 0.25), inset 0 2px 4px rgba(255, 255, 255, 0.08);
     }
 
-    .btn-primary { background: var(--primary); color: #ffffff; }
-    .btn-primary:hover { background: var(--primary-hover); }
-    .btn-secondary { background: #1e293b; color: #f8fafc; border: 1px solid var(--border); }
-    .btn-secondary:hover { background: #334155; }
+    .site-footer {
+      border-top: 1px solid var(--clay-border);
+      background: #0d1729;
+      padding: 1.75rem 1rem 2rem;
+      margin-top: auto;
+    }
+    .footer-inner {
+      max-width: 960px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 1fr 2fr;
+      gap: 1.25rem;
+    }
+    .footer-meta { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.82rem; color: var(--text-muted); }
+    .footer-meta strong { color: #ffffff; font-family: "Sora", sans-serif; font-size: 0.92rem; }
+    .footer-groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.9rem; }
+    .footer-group { display: grid; gap: 0.4rem; align-content: start; }
+    .footer-group h4 { font-size: 0.7rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 0.15rem; }
+    .footer-group a { color: #dce6f7; text-decoration: none; font-size: 0.84rem; font-weight: 600; }
+    .footer-group a:hover { color: #f27b35; }
+
+    @media (max-width: 720px) { .footer-inner { grid-template-columns: 1fr; } }
+    @media (max-width: 520px) {
+      .btn-row { flex-direction: column; }
+      .detail-row { flex-direction: column; align-items: flex-start; gap: 0.25rem; }
+      .detail-val { text-align: left; }
+      .footer-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
   </style>
 </head>
 <body>
 
 <header>
-  <a href="/" class="brand">
-    <span>⚡ UPI Flow</span>
-  </a>
-  <span style="font-size: 0.82rem; color: #64748b; font-weight: 600;">Local demo · status preview</span>
+  <div class="header-inner">
+    <a href="/store" class="brand"><span>⚡ UPI Flow</span></a>
+    <span class="header-meta">Local demo · status preview</span>
+  </div>
 </header>
 
 <main>
@@ -157,9 +197,7 @@
     <h1 class="result-title">Payment status preview</h1>
     <p class="result-subtitle">This page displays sample or return-URL values only. It does not verify payment or prove settlement.</p>
 
-    <div class="verified-badge">
-      <span>●</span> DEMO PREVIEW · NOT PAYMENT PROOF
-    </div>
+    <div class="verified-badge">DEMO PREVIEW · NOT PAYMENT PROOF</div>
 
     <div class="details-table">
       <div class="detail-row">
@@ -190,13 +228,43 @@
 
     <div class="btn-row">
       <a href="/wallet" class="btn btn-primary">View Wallet Balance</a>
-      <a href="/" class="btn btn-secondary">Return to Store</a>
+      <a href="/store" class="btn btn-secondary">Return to Store</a>
     </div>
   </div>
 </main>
 
+<footer class="site-footer">
+  <div class="footer-inner">
+    <div class="footer-meta">
+      <strong>UPI Flow · Status Preview</strong>
+      <span>Local demo · Not settlement proof</span>
+    </div>
+    <div class="footer-groups" aria-label="Website panels">
+      <div class="footer-group">
+        <h4>Platform</h4>
+        <a href="/">Home</a>
+        <a href="/login">Sign In</a>
+        <a href="/signup">Sign Up</a>
+        <a href="/platform">Workspace</a>
+      </div>
+      <div class="footer-group">
+        <h4>Sandbox &amp; Store</h4>
+        <a href="/store">Demo Store</a>
+        <a href="/wallet">Wallet</a>
+        <a href="/stand">Counter Stand</a>
+      </div>
+      <div class="footer-group">
+        <h4>Operations &amp; Docs</h4>
+        <a href="/admin">Admin</a>
+        <a href="/control-center">Control Center</a>
+        <a href="/docs">Docs</a>
+        <a href="/help">Status</a>
+      </div>
+    </div>
+  </div>
+</footer>
+
 <script>
-  // Dynamic client query param fallback if rendered statically
   const params = new URLSearchParams(window.location.search);
   if (params.get('order_id') || params.get('orderId')) {
     const oId = params.get('order_id') || params.get('orderId');

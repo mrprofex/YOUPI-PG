@@ -6,93 +6,467 @@
   <meta name="color-scheme" content="light">
   <title>Merchant workspace - UPI Flow</title>
   <style>
-    :root { font-family:"Segoe UI",system-ui,sans-serif;color:#142440;background:#f4f6fa;font-synthesis:none;--navy:#102548;--orange:#f47735;--line:#dce3ed;--muted:#62728a; }
-    * { box-sizing:border-box; } body { margin:0;min-height:100vh; } button,input,select { font:inherit; }
-    .topbar { height:68px;display:flex;align-items:center;justify-content:space-between;padding:0 25px;background:#fff;border-bottom:1px solid var(--line); }
-    .brand { color:var(--navy);font-size:1.28rem;font-weight:850;letter-spacing:-.05em;text-decoration:none; }.brand span{color:var(--orange);}
-    .top-actions { display:flex;align-items:center;gap:14px;color:var(--muted);font-size:.92rem; }.top-actions button,.top-actions a { border:0;background:none;color:var(--navy);font-weight:700;text-decoration:none;cursor:pointer; }
-    .layout { display:grid;grid-template-columns:235px 1fr;min-height:calc(100vh - 68px); }
-    aside { padding:24px 14px;background:var(--navy);color:#e8eef8; }
-    .side-label { margin:6px 12px 12px;color:#91a7c7;font-size:.72rem;font-weight:800;letter-spacing:.11em;text-transform:uppercase; }
-    .nav { display:grid;gap:5px; }.nav button { width:100%;padding:11px 12px;border:0;border-radius:7px;background:transparent;color:#d4deed;text-align:left;cursor:pointer;font-weight:600; }
-    .nav button:hover,.nav button[aria-current="page"] { color:#fff;background:#ffffff17; }.nav button[aria-current="page"]::before { content:"";display:inline-block;width:3px;height:16px;margin-right:10px;vertical-align:-3px;border-radius:3px;background:var(--orange); }
-    .side-foot { margin:28px 12px 0;padding-top:18px;border-top:1px solid #ffffff20;color:#a8b8cf;font-size:.82rem;line-height:1.6; }
-    main { min-width:0;padding:28px clamp(16px,3vw,38px) 48px; }
-    .page-head { display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:24px; }.page-head h1{margin:0 0 6px;color:var(--navy);font-size:1.85rem;letter-spacing:-.04em;}.page-head p{margin:0;color:var(--muted);}
-    .button { display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:9px 14px;border:1px solid var(--orange);border-radius:7px;background:var(--orange);color:white;font-weight:750;cursor:pointer;text-decoration:none; }
-    .button.secondary { border-color:var(--line);background:white;color:var(--navy); }.button.danger{border-color:#bd3434;background:#bd3434;}
-    .button:disabled { opacity:.55;cursor:wait; }
-    .merchant-picker { display:flex;align-items:center;gap:10px;margin-bottom:20px; }.merchant-picker label{font-size:.85rem;color:var(--muted);font-weight:700;}
-    select,input { padding:10px 12px;border:1px solid #cbd5e1;border-radius:7px;background:white;color:#142440; }.merchant-picker select{min-width:min(420px,100%);}
-    .kpis { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:20px; }.kpi,.panel { background:white;border:1px solid var(--line);border-radius:10px; }
-    .kpi { padding:18px; }.kpi span{display:block;color:var(--muted);font-size:.86rem;font-weight:650;}.kpi strong{display:block;margin-top:8px;color:var(--navy);font-size:1.8rem;letter-spacing:-.04em;}
-    .panel { padding:20px;margin-bottom:18px; }.panel-head { display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px; }.panel h2{margin:0;color:var(--navy);font-size:1.08rem;}.panel p{color:var(--muted);line-height:1.65;}
-    .table-tools { display:flex;gap:8px;align-items:center; }.table-tools input{max-width:260px; }
-    .table-wrap { overflow:auto; } table{width:100%;border-collapse:collapse;min-width:650px;} th,td{padding:12px 10px;border-bottom:1px solid #edf0f5;text-align:left;white-space:nowrap;} th{color:#607087;background:#f8f9fb;font-size:.79rem;text-transform:uppercase;letter-spacing:.05em;} td{color:#364963;font-size:.91rem;} .status{display:inline-block;padding:4px 8px;border-radius:99px;background:#edf1f7;color:#4a5e79;font-size:.76rem;font-weight:750;}
-    .status[data-status="RECONCILED"],.status[data-status="SUCCESS"]{background:#e8f4ec;color:#23703c;}.status[data-status="OBSERVED_SUCCESS"]{background:#fff1df;color:#945017;}.status[data-status="FAILED"],.status[data-status="EXPIRED"]{background:#fceaea;color:#9e3434;}
-    .notice { padding:13px 15px;border-left:3px solid var(--orange);border-radius:5px;background:#fff7f1;color:#62452f;font-size:.9rem;line-height:1.6; }
-    .two-col { display:grid;grid-template-columns:1fr 1fr;gap:14px; }.field{margin-bottom:13px;}.field label{display:block;margin-bottom:6px;color:#40536d;font-size:.88rem;font-weight:700;}.field input{width:100%;}
-    .form-grid { display:grid;grid-template-columns:1fr 1fr;gap:0 14px; }.span-2{grid-column:1/-1;}
-    .view { display:none; }.view.active{display:block;}.empty{padding:22px;border:1px dashed #cbd5e1;border-radius:8px;color:var(--muted);text-align:center;}
-    .dialog-backdrop{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:18px;background:#09172dbb;}.dialog-backdrop[hidden]{display:none;}.dialog{width:min(100%,650px);max-height:90vh;overflow:auto;padding:24px;border-radius:12px;background:white;box-shadow:0 24px 90px #0005;}.dialog h2{margin:0 0 8px;color:var(--navy);}.secret-row{display:flex;gap:8px;align-items:center;margin:10px 0;}.secret-row code{display:block;min-width:0;flex:1;padding:10px;border-radius:6px;background:#f1f3f7;overflow-wrap:anywhere;user-select:all;}.secret-row button{flex:0 0 auto;}
-    .toast{position:fixed;right:18px;bottom:18px;z-index:20;padding:12px 16px;border-radius:7px;background:var(--navy);color:white;box-shadow:0 8px 26px #10254833;}
-    @media(max-width:900px){.layout{grid-template-columns:190px 1fr;}.kpis{grid-template-columns:1fr 1fr;}}
-    @media(max-width:650px){.topbar{height:60px;padding:0 14px;}.layout{display:block;}.layout aside{padding:10px;}.side-label,.side-foot{display:none;}.nav{grid-template-columns:repeat(4,minmax(75px,1fr));overflow:auto;}.nav button{padding:9px 8px;text-align:center;font-size:.78rem;}.nav button[aria-current="page"]::before{display:none;}main{padding:20px 14px 36px;}.page-head{flex-direction:column;}.merchant-picker{align-items:flex-start;flex-direction:column;}.merchant-picker select{width:100%;}.kpis{gap:8px;}.kpi{padding:14px;}.kpi strong{font-size:1.45rem;}.two-col,.form-grid{grid-template-columns:1fr;}.span-2{grid-column:auto;}.top-actions #userLabel{display:none;}.panel{padding:15px;}.secret-row{align-items:stretch;flex-direction:column;}}
-    .layout { grid-template-columns:252px minmax(0,1fr); }
-    .layout aside { position:sticky;top:68px;height:calc(100vh - 68px);display:flex;flex-direction:column;padding:24px 14px 18px; }
-    .side-brand { display:flex;align-items:center;gap:10px;margin:0 8px 30px;color:#fff;font-weight:800;letter-spacing:-.04em; }
-    .side-brand-mark { width:34px;height:34px;display:grid;place-items:center;border-radius:10px;background:var(--orange);color:white;font-size:1rem; }
-    .side-brand small { display:block;margin-top:1px;color:#9eb0ca;font-size:.68rem;font-weight:600;letter-spacing:.1em;text-transform:uppercase; }
-    .side-label { margin:6px 12px 12px;color:#91a7c7;font-size:.68rem;letter-spacing:.13em; }
-    .nav { gap:5px; }
-    .nav button,.nav a { width:100%;min-height:42px;padding:10px 12px;border:0;border-radius:8px;background:transparent;color:#d4deed;text-align:left;text-decoration:none;cursor:pointer;font:inherit;font-size:.9rem;font-weight:650; }
-    .nav button:hover,.nav a:hover,.nav button[aria-current="page"] { color:#fff;background:#ffffff17; }
-    .nav button[aria-current="page"]::before { content:"";display:inline-block;width:3px;height:16px;margin-right:10px;vertical-align:-3px;border-radius:3px;background:var(--orange); }
-    .nav a { display:flex;align-items:center;gap:10px; }
-    .nav-divider { height:1px;margin:14px 10px;background:#ffffff20; }
-    .side-foot { margin-top:auto;padding:16px 12px 0;border-top:1px solid #ffffff20; }
-    .page-head h1 { font-size:clamp(1.7rem,3vw,2.1rem);letter-spacing:-.05em; }
-    .kpi,.panel { border-radius:13px;box-shadow:0 8px 24px #1025480b; }
-    .kpi { padding:19px; }
-    .kpi span { font-size:.82rem;font-weight:700; }
-    .kpi strong { font-size:1.85rem;letter-spacing:-.05em; }
-    .payment-kpis { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0; }
-    .payment-kpi { min-width:0;padding:16px;border:1px solid var(--line);border-radius:11px;background:#fff; }
-    .payment-kpi span { display:block;color:var(--muted);font-size:.78rem;font-weight:700; }
-    .payment-kpi strong { display:block;margin-top:7px;color:var(--navy);font-size:1.45rem;font-variant-numeric:tabular-nums; }
-    .status[data-status="RECONCILED"] { background:#e8f4ec;color:#23703c; }
-    .status[data-status="SUCCESS"],.status[data-status="OBSERVED_SUCCESS"] { background:#fff1df;color:#945017; }
-    @media(max-width:900px) { .layout { grid-template-columns:210px minmax(0,1fr); } .kpis,.payment-kpis { grid-template-columns:1fr 1fr; } }
-    @media(max-width:650px) {
-      .layout { display:block; }
-      .layout aside { position:static;height:auto;padding:10px;background:#102548; }
-      .side-brand,.side-label,.side-foot,.nav-divider { display:none; }
-      .nav { display:flex;gap:6px;overflow:auto; }
-      .nav button,.nav a { width:auto;min-width:max-content;min-height:38px;padding:9px 10px;text-align:center;font-size:.78rem; }
-      .nav button[aria-current="page"]::before { display:none; }
-      .kpis,.payment-kpis { gap:8px; }
-      .payment-kpi { padding:14px; }
+    @font-face {
+      font-family: "DM Sans";
+      src: url("/fonts/dm-sans.woff2") format("woff2");
+      font-weight: 100 1000;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "Sora";
+      src: url("/fonts/sora.woff2") format("woff2");
+      font-weight: 100 800;
+      font-display: swap;
+    }
+
+    :root {
+      --font-ui: "DM Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+      --font-display: "Sora", "DM Sans", "Segoe UI", system-ui, sans-serif;
+      --navy: #14284b;
+      --orange: #f47735;
+      --orange-deep: #d95d1e;
+      --orange-soft: #fff2ea;
+      --clay: #f8fbff;
+      --clay-soft: #eef3fb;
+      --ink: #152541;
+      --muted: #556680;
+      --line: rgba(21, 41, 78, 0.09);
+      --clay-shadow:
+        0 18px 36px -14px rgba(21, 41, 78, 0.14),
+        inset 0 -6px 12px rgba(21, 41, 78, 0.05),
+        inset 0 6px 12px rgba(255, 255, 255, 0.94);
+      --clay-shadow-sm:
+        0 10px 22px -10px rgba(21, 41, 78, 0.12),
+        inset 0 -4px 8px rgba(21, 41, 78, 0.045),
+        inset 0 4px 8px rgba(255, 255, 255, 0.92);
+      --clay-navy-shadow:
+        0 24px 44px -14px rgba(10, 24, 52, 0.34),
+        inset 0 -10px 18px rgba(5, 11, 26, 0.45),
+        inset 0 6px 14px rgba(255, 255, 255, 0.14);
+      --clay-inset:
+        inset 0 3px 7px rgba(21, 41, 78, 0.08),
+        inset 0 -2px 5px rgba(255, 255, 255, 0.85);
+      --clay-btn-shadow:
+        0 10px 20px -6px rgba(244, 119, 53, 0.4),
+        inset 0 -3px 7px rgba(135, 42, 6, 0.24),
+        inset 0 3px 7px rgba(255, 255, 255, 0.35);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: var(--font-ui);
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 10% 8%, #ffffff 0%, transparent 38%),
+        linear-gradient(155deg, #f3f7fd 0%, #e7eef8 100%);
+      font-synthesis: none;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    h1, h2, .brand, .kpi strong, .payment-kpi strong { font-family: var(--font-display); }
+    button, input, select { font: inherit; }
+    a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 3px solid rgba(244, 119, 53, 0.42);
+      outline-offset: 2px;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      min-height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 22px;
+      background: rgba(248, 251, 255, 0.92);
+      border-bottom: 1.5px solid rgba(255, 255, 255, 0.92);
+      box-shadow: 0 10px 24px -12px rgba(21, 41, 78, 0.14);
+      backdrop-filter: blur(14px);
+    }
+    .top-left { display: flex; align-items: center; gap: 12px; }
+    .menu-toggle {
+      display: none;
+      min-width: 44px;
+      min-height: 44px;
+      padding: 0 12px;
+      border: 1.5px solid rgba(255, 255, 255, 0.94);
+      border-radius: 13px;
+      background: var(--clay-soft);
+      color: var(--navy);
+      box-shadow: var(--clay-shadow-sm);
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      color: var(--navy);
+      font-size: 1.22rem;
+      font-weight: 800;
+      letter-spacing: -0.05em;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .brand-mark {
+      width: 32px;
+      height: 32px;
+      display: grid;
+      place-items: center;
+      border-radius: 11px;
+      background: linear-gradient(145deg, #fb8849, #eb6420);
+      color: #fff;
+      font-size: 0.95rem;
+      box-shadow: 0 7px 14px -4px rgba(244, 119, 53, 0.38), inset 0 2px 4px rgba(255, 255, 255, 0.35);
+    }
+    .brand span.accent { color: var(--orange-deep); }
+    .top-actions { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 0.9rem; }
+    .top-actions button {
+      min-height: 40px;
+      padding: 8px 14px;
+      border: 1.5px solid rgba(255, 255, 255, 0.94);
+      border-radius: 13px;
+      background: var(--clay);
+      box-shadow: var(--clay-shadow-sm);
+      color: var(--navy);
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 268px minmax(0, 1fr);
+      min-height: calc(100vh - 64px);
+      gap: 20px;
+      padding: 18px 20px 28px;
+      max-width: 1460px;
+      margin: 0 auto;
+    }
+
+    aside {
+      position: sticky;
+      top: 82px;
+      height: calc(100vh - 102px);
+      display: flex;
+      flex-direction: column;
+      padding: 22px 14px 18px;
+      border-radius: 28px;
+      background: linear-gradient(155deg, #1b3664 0%, #0f203e 100%);
+      border: 1.5px solid rgba(255, 255, 255, 0.16);
+      box-shadow: var(--clay-navy-shadow);
+      color: #e8eef8;
+      overflow-y: auto;
+    }
+    .side-brand { display: flex; align-items: center; gap: 10px; margin: 0 8px 24px; color: #fff; font-weight: 800; letter-spacing: -0.04em; }
+    .side-brand-mark {
+      width: 34px;
+      height: 34px;
+      display: grid;
+      place-items: center;
+      border-radius: 11px;
+      background: linear-gradient(145deg, #fb8849, #eb6420);
+      color: white;
+      font-size: 1rem;
+      box-shadow: 0 8px 16px -4px rgba(244, 119, 53, 0.42), inset 0 2px 4px rgba(255, 255, 255, 0.35);
+    }
+    .side-brand small { display: block; margin-top: 1px; color: #9eb0ca; font-size: 0.68rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; }
+    .side-label { margin: 10px 12px 8px; color: #91a7c7; font-size: 0.68rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; }
+
+    .nav { display: grid; gap: 5px; }
+    .nav button, .nav a {
+      width: 100%;
+      min-height: 44px;
+      padding: 10px 13px;
+      border: 1px solid transparent;
+      border-radius: 14px;
+      background: transparent;
+      color: #d4deed;
+      text-align: left;
+      text-decoration: none;
+      cursor: pointer;
+      font-size: 0.9rem;
+      font-weight: 650;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      transition: background 0.16s ease, color 0.16s ease;
+    }
+    .nav button:hover, .nav a:hover { color: #fff; background: rgba(255, 255, 255, 0.11); }
+    .nav button[aria-current="page"] {
+      color: #fff;
+      background: linear-gradient(145deg, rgba(244, 119, 53, 0.92), rgba(217, 93, 30, 0.92));
+      border-color: rgba(255, 255, 255, 0.25);
+      box-shadow: 0 10px 20px -6px rgba(244, 119, 53, 0.45), inset 0 2px 4px rgba(255, 255, 255, 0.3);
+    }
+    .nav-divider { height: 1px; margin: 12px 10px; background: rgba(255, 255, 255, 0.16); }
+    .side-foot { margin-top: auto; padding: 16px 12px 0; border-top: 1px solid rgba(255, 255, 255, 0.16); color: #a8b8cf; font-size: 0.8rem; line-height: 1.55; }
+
+    main { min-width: 0; padding: 6px 4px 30px; }
+    .page-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 22px; }
+    .page-head h1 { margin: 0 0 6px; color: var(--navy); font-size: clamp(1.65rem, 3vw, 2.05rem); letter-spacing: -0.045em; }
+    .page-head p { margin: 0; color: var(--muted); }
+
+    .button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      padding: 10px 16px;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      border-radius: 14px;
+      background: linear-gradient(145deg, #fb8849, #eb6420);
+      color: white;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+      box-shadow: var(--clay-btn-shadow);
+      transition: transform 0.15s ease;
+    }
+    .button:hover:not(:disabled) { transform: translateY(-2px); }
+    .button.secondary {
+      border: 1.5px solid rgba(255, 255, 255, 0.94);
+      background: var(--clay);
+      color: var(--navy);
+      box-shadow: var(--clay-shadow-sm);
+    }
+    .button:disabled { opacity: 0.55; cursor: wait; }
+
+    .merchant-picker { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+    .merchant-picker label { font-size: 0.86rem; color: var(--muted); font-weight: 700; }
+    select, input {
+      min-height: 44px;
+      padding: 10px 13px;
+      border: 1.5px solid rgba(21, 41, 78, 0.08);
+      border-radius: 14px;
+      background: var(--clay-soft);
+      color: var(--ink);
+      box-shadow: var(--clay-inset);
+    }
+    .merchant-picker select { min-width: min(420px, 100%); background: var(--clay); box-shadow: var(--clay-shadow-sm); }
+
+    .kpis, .payment-kpis {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+    .kpi, .payment-kpi, .panel {
+      background: var(--clay);
+      border: 1.5px solid rgba(255, 255, 255, 0.94);
+      border-radius: 24px;
+      box-shadow: var(--clay-shadow);
+    }
+    .kpi, .payment-kpi { padding: 20px; }
+    .kpi span, .payment-kpi span { display: block; color: var(--muted); font-size: 0.82rem; font-weight: 700; }
+    .kpi strong, .payment-kpi strong {
+      display: block;
+      margin-top: 8px;
+      color: var(--navy);
+      font-size: 1.85rem;
+      letter-spacing: -0.04em;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .panel { padding: 24px; margin-bottom: 18px; }
+    .panel-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
+    .panel h2 { margin: 0; color: var(--navy); font-size: 1.12rem; }
+    .panel p { color: var(--muted); line-height: 1.65; }
+    .table-tools { display: flex; gap: 8px; align-items: center; }
+    .table-tools input { max-width: 260px; }
+    .table-wrap { overflow: auto; }
+    table { width: 100%; border-collapse: collapse; min-width: 650px; }
+    th, td { padding: 13px 11px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    th { color: #596a82; background: var(--clay-soft); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; }
+    th:first-child { border-top-left-radius: 12px; border-bottom-left-radius: 12px; }
+    th:last-child { border-top-right-radius: 12px; border-bottom-right-radius: 12px; }
+    td { color: #2f425c; font-size: 0.91rem; }
+
+    .status { display: inline-block; padding: 5px 10px; border-radius: 10px; background: #e9eff8; color: #3c4f69; font-size: 0.75rem; font-weight: 750; }
+    .status[data-status="RECONCILED"] { background: #e3f6ea; color: #196b36; }
+    .status[data-status="SUCCESS"], .status[data-status="OBSERVED_SUCCESS"] { background: #fff0dd; color: #944e16; }
+    .status[data-status="FAILED"], .status[data-status="EXPIRED"] { background: #fce9e9; color: #9e2f2f; }
+
+    .notice {
+      padding: 15px 18px;
+      border-radius: 18px;
+      border: 1.5px solid rgba(255, 255, 255, 0.92);
+      background: linear-gradient(145deg, #fffaf6, #fef0e6);
+      box-shadow: 0 10px 22px -10px rgba(185, 74, 18, 0.14), inset 0 -4px 8px rgba(185, 74, 18, 0.05), inset 0 4px 8px #ffffff;
+      color: #62422d;
+      font-size: 0.9rem;
+      line-height: 1.6;
+    }
+
+    pre {
+      padding: 16px;
+      border-radius: 16px;
+      background: #0f1d38;
+      color: #eef4fc;
+      overflow: auto;
+      box-shadow: inset 0 4px 10px rgba(0, 0, 0, 0.45);
+    }
+
+    .field { margin-bottom: 13px; }
+    .field label { display: block; margin-bottom: 6px; color: var(--navy); font-size: 0.88rem; font-weight: 700; }
+    .field input { width: 100%; }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+    .span-2 { grid-column: 1 / -1; }
+    .view { display: none; }
+    .view.active { display: block; }
+    .empty {
+      padding: 24px;
+      border: 1.5px dashed rgba(21, 41, 78, 0.18);
+      border-radius: 18px;
+      background: var(--clay-soft);
+      color: var(--muted);
+      text-align: center;
+    }
+
+    .dialog-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      display: grid;
+      place-items: center;
+      padding: 18px;
+      background: rgba(9, 23, 45, 0.72);
+      backdrop-filter: blur(6px);
+    }
+    .dialog-backdrop[hidden] { display: none; }
+    .dialog {
+      width: min(100%, 640px);
+      max-height: 90vh;
+      overflow: auto;
+      padding: 28px;
+      border-radius: 28px;
+      background: var(--clay);
+      border: 1.5px solid rgba(255, 255, 255, 0.94);
+      box-shadow: 0 28px 80px rgba(5, 12, 28, 0.45), inset 0 6px 12px #ffffff;
+    }
+    .dialog h2 { margin: 0 0 8px; color: var(--navy); }
+    .secret-row { display: flex; gap: 8px; align-items: center; margin: 10px 0; }
+    .secret-row code {
+      display: block;
+      min-width: 0;
+      flex: 1;
+      padding: 11px 12px;
+      border-radius: 12px;
+      background: var(--clay-soft);
+      box-shadow: var(--clay-inset);
+      overflow-wrap: anywhere;
+      user-select: all;
+    }
+    .secret-row button { flex: 0 0 auto; }
+
+    .toast {
+      position: fixed;
+      right: 18px;
+      bottom: 18px;
+      z-index: 50;
+      padding: 13px 18px;
+      border-radius: 16px;
+      background: var(--navy);
+      color: white;
+      box-shadow: 0 14px 30px rgba(16, 37, 72, 0.35);
+    }
+
+    .ws-footer {
+      margin-top: 28px;
+      padding: 22px 24px;
+      border-radius: 24px;
+      background: var(--clay);
+      border: 1.5px solid rgba(255, 255, 255, 0.94);
+      box-shadow: var(--clay-shadow-sm);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px 18px;
+      color: var(--muted);
+      font-size: 0.86rem;
+    }
+    .ws-footer-links { display: flex; flex-wrap: wrap; gap: 6px 12px; }
+    .ws-footer-links a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 36px;
+      padding: 4px 10px;
+      border-radius: 10px;
+      color: var(--navy);
+      font-weight: 650;
+      text-decoration: none;
+    }
+    .ws-footer-links a:hover { background: var(--orange-soft); color: var(--orange-deep); }
+
+    @media (max-width: 960px) {
+      .layout { grid-template-columns: 1fr; padding: 14px; }
+      .menu-toggle { display: inline-flex; align-items: center; justify-content: center; }
+      aside {
+        display: none;
+        position: static;
+        height: auto;
+        border-radius: 22px;
+      }
+      aside.mobile-open { display: flex; }
+      .kpis, .payment-kpis { grid-template-columns: 1fr 1fr; }
+    }
+
+    @media (max-width: 650px) {
+      .topbar { padding: 8px 14px; min-height: 58px; }
+      .top-actions #userLabel { display: none; }
+      .page-head { flex-direction: column; }
+      .merchant-picker { align-items: stretch; flex-direction: column; }
+      .merchant-picker select { width: 100%; }
+      .kpis, .payment-kpis { gap: 10px; }
+      .kpi strong, .payment-kpi strong { font-size: 1.45rem; }
+      .form-grid { grid-template-columns: 1fr; }
+      .span-2 { grid-column: auto; }
+      .panel { padding: 18px; border-radius: 22px; }
+      .secret-row { align-items: stretch; flex-direction: column; }
+      .nav { grid-template-columns: 1fr 1fr; }
+      .nav-divider { grid-column: 1 / -1; }
     }
   </style>
 </head>
 <body>
-  <header class="topbar"><a class="brand" href="/">UPI <span>Flow</span></a><div class="top-actions"><span id="userLabel">Loading account…</span><button id="logout" type="button">Sign out</button></div></header>
+  <header class="topbar">
+    <div class="top-left">
+      <button id="wsMenuBtn" class="menu-toggle" type="button" aria-expanded="false" aria-controls="wsSidebar">Menu</button>
+      <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">U</span><span>UPI <span class="accent">Flow</span></span></a>
+    </div>
+    <div class="top-actions">
+      <span id="userLabel">Loading account…</span>
+      <button id="logout" type="button">Sign out</button>
+    </div>
+  </header>
+
   <div class="layout">
-    <aside>
+    <aside id="wsSidebar">
       <div class="side-brand"><span class="side-brand-mark">U</span><span>UPI Flow<small>Merchant workspace</small></span></div>
-      <div class="side-label">Payments</div><nav class="nav" aria-label="Workspace sections">
-      <button data-view="overview" aria-current="page">Overview</button>
-      <button data-view="payments">Payments</button>
-      <button data-view="transactions">Transactions</button>
-      <button data-view="orders">Orders</button>
-      <button data-view="customers">Customers</button>
-      <div class="nav-divider" aria-hidden="true"></div>
-      <button data-view="credentials">API Credentials</button>
-      <button data-view="webhooks">Webhooks</button>
-      <button data-view="integrations">Integrations</button>
-      <button data-view="settings">Settings</button>
-      <a href="/docs">Documentation</a>
-    </nav><div class="side-foot">Development workspace<br>Credentials use the <b>test</b> prefix. No real-money processing is enabled.</div></aside>
+      <div class="side-label">Payments</div>
+      <nav class="nav" aria-label="Workspace sections">
+        <button data-view="overview" aria-current="page">Overview</button>
+        <button data-view="payments">Payments</button>
+        <button data-view="transactions">Transactions</button>
+        <button data-view="orders">Orders</button>
+        <button data-view="customers">Customers</button>
+        <div class="nav-divider" aria-hidden="true"></div>
+        <button data-view="credentials">API Credentials</button>
+        <button data-view="webhooks">Webhooks</button>
+        <button data-view="integrations">Integrations</button>
+        <button data-view="settings">Settings</button>
+        <div class="nav-divider" aria-hidden="true"></div>
+        <a href="/docs">Documentation</a>
+        <a href="/store">Demo store</a>
+        <a href="/stand">Counter stand</a>
+      </nav>
+      <div class="side-foot">Development workspace<br>Credentials use the <b>test</b> prefix. No real-money processing is enabled.</div>
+    </aside>
+
     <main>
       <section id="overview" class="view active">
         <div class="page-head"><div><h1>Overview</h1><p>Payment-session activity for your selected merchant.</p></div><button id="createMerchant" class="button" type="button">+ Add website</button></div>
@@ -112,8 +486,25 @@
           <p id="dashboardMessage" role="status" class="muted"></p>
         </div>
       </section>
-      <section id="payments" class="view"><div class="page-head"><div><h1>Payments</h1><p>Merchant-scoped payment status summary from the existing API.</p></div></div><div class="notice">These are operational statuses, not independent settlement proof. A UPI order is not ready for fulfilment from a browser event or OBSERVED_SUCCESS alone.</div><div class="payment-kpis"><article class="payment-kpi"><span>Sessions returned</span><strong id="paymentTotalCount">—</strong></article><article class="payment-kpi"><span>Success statuses</span><strong id="paymentSuccessCount">—</strong></article><article class="payment-kpi"><span>Pending / observed</span><strong id="paymentPendingCount">—</strong></article><article class="payment-kpi"><span>Failed / expired</span><strong id="paymentFailedCount">—</strong></article></div><div class="panel"><div class="panel-head"><h2>Recent activity</h2><button class="button secondary" type="button" data-open-view="transactions">View transactions</button></div><p>The current summary API returns the latest payment sessions only. Use Transactions for the actual records; date-range and paginated endpoints are not present in this repository.</p></div></section>
-      <section id="transactions" class="view"><div class="page-head"><div><h1>Transactions</h1><p>Latest payment sessions returned by the existing merchant-scoped summary API.</p></div></div><div class="panel table-wrap" id="paymentsTable"></div><div class="notice">The current API returns up to 10 recent sessions. There is no separate transaction-history endpoint in the current repository.</div></section>
+
+      <section id="payments" class="view">
+        <div class="page-head"><div><h1>Payments</h1><p>Merchant-scoped payment status summary from the existing API.</p></div></div>
+        <div class="notice">These are operational statuses, not independent settlement proof. A UPI order is not ready for fulfilment from a browser event or OBSERVED_SUCCESS alone.</div>
+        <div class="payment-kpis">
+          <article class="payment-kpi"><span>Sessions returned</span><strong id="paymentTotalCount">—</strong></article>
+          <article class="payment-kpi"><span>Success statuses</span><strong id="paymentSuccessCount">—</strong></article>
+          <article class="payment-kpi"><span>Pending / observed</span><strong id="paymentPendingCount">—</strong></article>
+          <article class="payment-kpi"><span>Failed / expired</span><strong id="paymentFailedCount">—</strong></article>
+        </div>
+        <div class="panel"><div class="panel-head"><h2>Recent activity</h2><button class="button secondary" type="button" data-open-view="transactions">View transactions</button></div><p>The current summary API returns the latest payment sessions only. Use Transactions for the actual records; date-range and paginated endpoints are not present in this repository.</p></div>
+      </section>
+
+      <section id="transactions" class="view">
+        <div class="page-head"><div><h1>Transactions</h1><p>Latest payment sessions returned by the existing merchant-scoped summary API.</p></div></div>
+        <div class="panel table-wrap" id="paymentsTable"></div>
+        <div class="notice">The current API returns up to 10 recent sessions. There is no separate transaction-history endpoint in the current repository.</div>
+      </section>
+
       <section id="orders" class="view"><div class="page-head"><div><h1>Orders</h1><p>Order records remain in your own website backend.</p></div></div><div class="panel empty">No separate merchant order-list API exists in the current repository. Use your website's own order database and match it with the payment ID.</div></section>
       <section id="customers" class="view"><div class="page-head"><div><h1>Customers</h1><p>Customer information is minimized here.</p></div></div><div class="panel empty">A merchant-owner-scoped customer listing API is not currently available; customer records are not exposed in this workspace.</div></section>
       <section id="credentials" class="view"><div class="page-head"><div><h1>API credentials</h1><p>Manage the selected website's test credentials.</p></div></div><div class="panel"><div class="panel-head"><h2 id="credentialMerchant">Select a merchant</h2><button id="rotateCredentials" class="button secondary" type="button" disabled>Rotate test credentials</button></div><p>API keys and webhook secrets are never included in the page bundle or listed after creation. They are returned once when you create a merchant or rotate credentials. Store them only in that website backend's secret manager.</p><div class="notice">These <code>mk_test_</code> credentials are for development. Rotating invalidates the previously issued credentials.</div></div></section>
@@ -122,6 +513,23 @@
 X-Merchant-Id: &lt;merchant-id&gt;
 X-Merchant-Key: &lt;test-api-key&gt;</code></pre><p>The API key and webhook secret must only exist on your website's server.</p></div></section>
       <section id="settings" class="view"><div class="page-head"><div><h1>Settings</h1><p>Merchant profile settings.</p></div></div><div class="panel"><p>Merchant name, slug, website, status, and webhook URL are displayed from the existing merchant APIs. Profile-edit and webhook-edit endpoints are not currently available.</p><div id="settingsPanel" class="empty">Select a merchant.</div></div></section>
+
+      <footer class="ws-footer" aria-label="All website panels">
+        <span>UPI Flow · Panels</span>
+        <nav class="ws-footer-links" aria-label="Panel directory">
+          <a href="/">Home</a>
+          <a href="/login">Sign in</a>
+          <a href="/signup">Sign up</a>
+          <a href="/platform">Merchant workspace</a>
+          <a href="/admin">Operator console</a>
+          <a href="/control-center">Control center</a>
+          <a href="/store">Demo store</a>
+          <a href="/wallet">Demo wallet</a>
+          <a href="/stand">Counter QR stand</a>
+          <a href="/docs">Developer docs</a>
+          <a href="/help">Help status</a>
+        </nav>
+      </footer>
     </main>
   </div>
 
@@ -145,7 +553,9 @@ X-Merchant-Key: &lt;test-api-key&gt;</code></pre><p>The API key and webhook secr
     <div><b>Webhook signing secret</b><div class="secret-row"><code id="issuedWebhookSecret"></code><button class="button secondary" data-copy="issuedWebhookSecret" type="button">Copy</button></div></div>
     <div style="display:flex;justify-content:flex-end;margin-top:18px"><button id="closeCredentials" class="button" type="button">I have saved them</button></div>
   </section></div>
+
   <div id="toast" class="toast" role="status" hidden></div>
+
   <script>
     (() => {
       const $ = id => document.getElementById(id);
@@ -153,6 +563,16 @@ X-Merchant-Key: &lt;test-api-key&gt;</code></pre><p>The API key and webhook secr
       let selectedMerchant = null;
       let currentSummary = null;
       let toastTimer;
+
+      const wsMenuBtn = $('wsMenuBtn');
+      const wsSidebar = $('wsSidebar');
+      if (wsMenuBtn && wsSidebar) {
+        wsMenuBtn.addEventListener('click', () => {
+          const open = wsSidebar.classList.toggle('mobile-open');
+          wsMenuBtn.setAttribute('aria-expanded', String(open));
+          wsMenuBtn.textContent = open ? 'Close' : 'Menu';
+        });
+      }
 
       async function api(path, options = {}) {
         const response = await fetch(path, {
@@ -315,6 +735,13 @@ X-Merchant-Key: &lt;test-api-key&gt;</code></pre><p>The API key and webhook secr
         });
         document.querySelectorAll('.view').forEach(view => view.classList.toggle('active', view.id === button.dataset.view));
         if (button.dataset.view === 'payments' && currentSummary) renderSummary(currentSummary);
+        if (wsSidebar && wsSidebar.classList.contains('mobile-open')) {
+          wsSidebar.classList.remove('mobile-open');
+          if (wsMenuBtn) {
+            wsMenuBtn.setAttribute('aria-expanded', 'false');
+            wsMenuBtn.textContent = 'Menu';
+          }
+        }
       }));
       document.querySelector('[data-open-view="transactions"]').addEventListener('click', () => {
         document.querySelector('.nav button[data-view="transactions"]').click();

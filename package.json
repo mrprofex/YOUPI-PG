@@ -18,7 +18,7 @@
     "start:prod:api": "node apps/payment-api/src/index.js",
     "start:worker": "node apps/payment-api/src/worker.js",
     "db:migrate:postgres": "node packages/db/src/migrate-postgres.js",
-    "dev": "node scripts/dev.js",
+    "dev": "node scripts/dev-web.js",
     "test": "node scripts/test-all.js",
     "test:all": "node scripts/test-all.js",
     "test:acceptance": "node --test scripts/production-infrastructure.test.js",
@@ -31,7 +31,7 @@
     "typescript": "^7.0.2"
   },
   "engines": {
-    "node": ">=24.22.1"
+    "node": ">=22.0.0"
   },
   "author": "Antigravity Systems",
   "license": "Commercial",

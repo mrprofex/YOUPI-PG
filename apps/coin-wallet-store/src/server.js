@@ -18,6 +18,26 @@ const BASE_SECURITY_HEADERS = Object.freeze({
   'Content-Security-Policy': "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'; object-src 'none'"
 });
 
+function storeSecurityHeaders() {
+  const ancestors = String(process.env.YOUPI_EMBED_FRAME_ANCESTORS || '')
+    .split(/[\s,]+/)
+    .map(value => {
+      try {
+        const parsed = new URL(value);
+        return (parsed.protocol === 'https:' || parsed.protocol === 'http:') ? parsed.origin : '';
+      } catch {
+        return '';
+      }
+    })
+    .filter(Boolean);
+  if (ancestors.length === 0) return BASE_SECURITY_HEADERS;
+  return {
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'Content-Security-Policy': `default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'self' ${ancestors.join(' ')}; base-uri 'none'; form-action 'self'; object-src 'none'`
+  };
+}
+
 /**
  * Escapes a value for interpolation into HTML text or attribute context.
  * Order ids, UTRs and failure reasons arrive from query parameters, so they must never be
@@ -401,7 +421,7 @@ export class CoinWalletStoreServer {
           'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0',
           'Pragma': 'no-cache',
           'Expires': '0',
-          ...BASE_SECURITY_HEADERS
+          ...storeSecurityHeaders()
         });
         if (method === 'HEAD') { res.end(); return; }
         res.end(this.storeHtml);
@@ -416,7 +436,7 @@ export class CoinWalletStoreServer {
           'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0',
           'Pragma': 'no-cache',
           'Expires': '0',
-          ...BASE_SECURITY_HEADERS
+          ...storeSecurityHeaders()
         });
         if (method === 'HEAD') { res.end(); return; }
         res.end(this.walletHtml);
@@ -443,7 +463,7 @@ export class CoinWalletStoreServer {
         res.writeHead(200, {
           'Content-Type': 'text/html; charset=utf-8',
           'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0',
-          ...BASE_SECURITY_HEADERS
+          ...storeSecurityHeaders()
         });
         if (method === 'HEAD') { res.end(); return; }
         res.end(rendered);
@@ -465,7 +485,7 @@ export class CoinWalletStoreServer {
         res.writeHead(200, {
           'Content-Type': 'text/html; charset=utf-8',
           'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0',
-          ...BASE_SECURITY_HEADERS
+          ...storeSecurityHeaders()
         });
         if (method === 'HEAD') { res.end(); return; }
         res.end(rendered);
@@ -481,7 +501,7 @@ export class CoinWalletStoreServer {
         res.writeHead(200, {
           'Content-Type': 'text/html; charset=utf-8',
           'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0',
-          ...BASE_SECURITY_HEADERS
+          ...storeSecurityHeaders()
         });
         if (method === 'HEAD') { res.end(); return; }
         res.end(rendered);
@@ -497,7 +517,7 @@ export class CoinWalletStoreServer {
         res.writeHead(200, {
           'Content-Type': 'text/html; charset=utf-8',
           'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0',
-          ...BASE_SECURITY_HEADERS
+          ...storeSecurityHeaders()
         });
         if (method === 'HEAD') { res.end(); return; }
         res.end(rendered);
@@ -513,7 +533,7 @@ export class CoinWalletStoreServer {
         res.writeHead(200, {
           'Content-Type': 'text/html; charset=utf-8',
           'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0',
-          ...BASE_SECURITY_HEADERS
+          ...storeSecurityHeaders()
         });
         if (method === 'HEAD') { res.end(); return; }
         res.end(rendered);

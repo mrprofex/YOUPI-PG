@@ -267,10 +267,10 @@
           }
         } catch (e) { }
       }
-      if (window.location.port === '7000' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+      if (window.location.port === '7000') {
         return 'http://localhost:5000/';
       }
-      return '/';
+      return `${window.location.origin}/store`;
     }
 
     // Retry / Close on Expired or Failed session

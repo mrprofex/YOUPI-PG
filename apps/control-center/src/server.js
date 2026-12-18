@@ -16,6 +16,30 @@ const BASE_SECURITY_HEADERS = Object.freeze({
   'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
 });
 
+function configuredEmbedAncestors() {
+  return String(process.env.YOUPI_EMBED_FRAME_ANCESTORS || '')
+    .split(/[\s,]+/)
+    .map(value => {
+      try {
+        const parsed = new URL(value);
+        return (parsed.protocol === 'https:' || parsed.protocol === 'http:') ? parsed.origin : '';
+      } catch {
+        return '';
+      }
+    })
+    .filter(Boolean);
+}
+
+function controlCenterSecurityHeaders() {
+  const ancestors = configuredEmbedAncestors();
+  if (ancestors.length === 0) return BASE_SECURITY_HEADERS;
+  return {
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+    'Content-Security-Policy': `default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'self' ${ancestors.join(' ')}; base-uri 'none'; form-action 'self'; object-src 'none'`
+  };
+}
+
 /** Routes reachable without a credential (liveness probe and the dashboard shell). */
 const PUBLIC_PATHS = new Set(['/health', '/', '/dashboard', '/fonts/dm-sans.woff2', '/fonts/sora.woff2']);
 
@@ -177,7 +201,7 @@ export class ControlCenterServer {
           // Not wildcard: EventSource cannot send an Authorization header from a browser
           // dashboard, but the stream still carries every service's stdout/stderr.
           'Access-Control-Allow-Origin': 'null',
-          ...BASE_SECURITY_HEADERS
+          ...controlCenterSecurityHeaders()
         });
 
         // Send existing logs
@@ -219,7 +243,7 @@ export class ControlCenterServer {
         res.writeHead(200, {
           'Content-Type': 'text/html; charset=utf-8',
           'Cache-Control': 'no-cache',
-          ...BASE_SECURITY_HEADERS
+          ...controlCenterSecurityHeaders()
         });
         res.end(this.template);
         return;

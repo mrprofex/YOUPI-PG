@@ -277,6 +277,13 @@ export class ProcessManager extends EventEmitter {
   async startAll() {
     const observerChannel = (process.env.YOUPI_OBSERVER_CHANNEL || 'DISABLED').toUpperCase();
     for (const svc of this.services) {
+      if (svc.id === 'merchant-admin' && process.env.YOUPI_EXTERNAL_ADMIN === 'true') {
+        svc.status = 'RUNNING';
+        svc.pid = process.pid;
+        svc.startTime = Date.now();
+        this.emit('status_change', { id: svc.id, status: svc.status });
+        continue;
+      }
       if (svc.legacy && process.env.ENABLE_LEGACY_CHROME_OBSERVERS !== 'true') {
         continue;
       }
